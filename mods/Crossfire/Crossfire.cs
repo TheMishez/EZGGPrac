@@ -12,7 +12,7 @@ namespace EZGGCrossfire;
 /// <summary>
 /// You hold a spot, bots swing at you from real corners. Clear them all and you move to the next spot.
 /// </summary>
-public class Crossfire : BasePlugin
+public partial class Crossfire : BasePlugin
 {
     public override string ModuleName => "EZGG Crossfire";
     public override string ModuleVersion => "0.3.0";
@@ -78,6 +78,9 @@ public class Crossfire : BasePlugin
             "mp_death_drop_gun 0", "mp_death_drop_grenade 0", "mp_respawn_immunitytime -1", "mp_team_intro_time 0", "mp_warmup_pausetimer 1", "mp_warmup_start",
         }) Server.ExecuteCommand(c);
         ApplyReaction();
+#if SMOKE
+        AddTimer(4, () => { Server.ExecuteCommand("bot_join_team CT"); Server.ExecuteCommand("bot_quota 1"); });
+#endif
     }
 
     private string BtFile(string name) => Path.Combine(ModuleDirectory, "resources", "bt", name);
@@ -100,8 +103,14 @@ public class Crossfire : BasePlugin
 
     // ------------------------------------------------------------ helpers
 
+#if SMOKE
+    // The automated server check has no people in it, so a CT bot stands in for the player.
+    private static bool IsHuman(CCSPlayerController? p) => p is { IsValid: true, IsHLTV: false, TeamNum: 3 };
+    private static bool IsBot(CCSPlayerController? p) => p is { IsValid: true, IsHLTV: false, TeamNum: 2 };
+#else
     private static bool IsHuman(CCSPlayerController? p) => p is { IsValid: true, IsBot: false, IsHLTV: false };
     private static bool IsBot(CCSPlayerController? p) => p is { IsValid: true, IsBot: true, IsHLTV: false };
+#endif
     private static bool Alive(CCSPlayerController? p) => p is { IsValid: true, PawnIsAlive: true } && p.PlayerPawn.Value is { IsValid: true };
 
     /// <summary>The first person who has picked a team. Friends can join and watch.</summary>
@@ -155,7 +164,7 @@ public class Crossfire : BasePlugin
             _playing = false;
             _arena = null;
             _nextTry = Server.CurrentTime + 1;
-            player.PrintToCenter(!_library.HasFloor ? "This map has no bot navigation data, so Crossfire can't find angles." : _library.Searching ? "Finding angles on this map..." : "No spots match these settings. Try another distance.");
+            player.PrintToCenter(!_library.HasFloor ? "Crossfire couldn't read this map. Try another one." : _library.Searching ? "Finding angles on this map..." : "No spots match these settings. Try another distance.");
             return;
         }
         _history.Add(arena);
@@ -197,6 +206,9 @@ public class Crossfire : BasePlugin
         var bots = Math.Min(_settings.AtOnce, arena.Peeks.Count);
         // After switching sides the old bots would be teammates
         if (Utilities.GetPlayers().Any(b => IsBot(b) && b.TeamNum == player.TeamNum)) Server.ExecuteCommand("bot_kick");
+#if SMOKE
+        bots++;
+#endif
         Server.ExecuteCommand($"bot_quota {bots}");
         // Bots go behind their new corners at once, so none is left standing in the open, but wait to swing.
         _liveAt = Server.CurrentTime + 1.1f;
@@ -313,6 +325,9 @@ public class Crossfire : BasePlugin
         if (pawn.Bot is { } brain) brain.IsCrouching = motion.Crouch;
         if (pawn.MovementServices is { } move) new CCSPlayer_MovementServices(move.Handle).DuckAmount = motion.Crouch ? 1 : 0;
 
+#if SMOKE
+        Watch(f, bot, along, feet);
+#endif
         if (f.SeenAt == null && motion.Position > 0 && _library.World.Block(eye, feet + (motion.Crouch ? new Vector3(0, 0, 45) : Head)) == null)
             f.SeenAt = Server.CurrentTime;
     }
@@ -369,6 +384,9 @@ public class Crossfire : BasePlugin
         var player = Player();
         if (player == null) return;
         var mine = e.Attacker?.IsValid == true && e.Attacker.Slot == player.Slot;
+#if SMOKE
+        mine = true;
+#endif
         int? ms = f.SeenAt is { } seen ? (int)((Server.CurrentTime - seen) * 1000) : null;
         (f.Motion, f.SeenAt) = (null, null);
         f.Peek = null;

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
+using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using Vector = CounterStrikeSharp.API.Modules.Utils.Vector;
 
@@ -27,12 +28,13 @@ public sealed class Library(string moduleDirectory)
     private readonly Queue<Arena> _bag = new();
     private IEnumerator<bool>? _search;
     private string _map = "";
+    private bool _searched;
 
     public IWorld World => _world;
     public List<Arena> Arenas { get; } = [];
     public List<Seed> Mine { get; } = [];
     public bool Searching => _search != null;
-    public bool HasFloor => _floor.Count > 0;
+    public bool HasFloor => _floor.Count > 0 || Searching;
 
     private string DataFile(string kind) => Path.Combine(moduleDirectory, "data", $"{_map}.{kind}.json");
 
@@ -43,27 +45,19 @@ public sealed class Library(string moduleDirectory)
         _search = null;
         Directory.CreateDirectory(Path.Combine(moduleDirectory, "data"));
 
-        foreach (var area in CCSNavArea.GetAllNavAreas()) Sample(area);
         _blocked.AddRange(Read<List<SavedSeed>>("blocked")?.Select(From) ?? []);
         Mine.AddRange(Read<List<SavedSeed>>("mine")?.Select(From) ?? []);
         foreach (var a in Read<List<SavedArena>>($"arenas{Version}") ?? [])
             Arenas.Add(new(From(a.Hold).Hold, a.Hold.Yaw, a.Peeks.Select(p => new Peek(V(p.Hide), V(p.Edge), V(p.Out), V(p.Wide), p.Distance)).ToList()));
-        Console.WriteLine($"[EZGG Crossfire] {map}: {_floor.Count} floor points, {Arenas.Count} saved spots, {Mine.Count} of your own.");
-        if (Arenas.Count == 0) _search = SearchAll().GetEnumerator();
+        Console.WriteLine($"[EZGG Crossfire] {map}: {Arenas.Count} saved spots, {Mine.Count} of your own.");
+        _search = SearchAll(Arenas.Count == 0).GetEnumerator();
     }
 
-    private void Sample(CCSNavArea area)
-    {
-        const float gap = 56;
-        Vector min = area.Min, max = area.Max;
-        int nx = Math.Clamp((int)((max.X - min.X) / gap), 1, 40), ny = Math.Clamp((int)((max.Y - min.Y) / gap), 1, 40);
-        for (var i = 0; i < nx; i++)
-            for (var j = 0; j < ny; j++)
-            {
-                var p = area.GetClosestPoint(new Vector(min.X + (i + 0.5f) * (max.X - min.X) / nx, min.Y + (j + 0.5f) * (max.Y - min.Y) / ny, 0));
-                _floor.Add(new(p.X, p.Y, p.Z));
-            }
-    }
+    /// <summary>Everywhere people are known to stand: both spawns, and the spots from the prefire routes.</summary>
+    private static IEnumerable<Vector3> Spawns() =>
+        new[] { "info_player_terrorist", "info_player_counterterrorist", "info_deathmatch_spawn" }
+            .SelectMany(n => Utilities.FindAllEntitiesByDesignerName<CBaseEntity>(n))
+            .Select(e => e.AbsOrigin).OfType<Vector>().Select(o => new Vector3(o.X, o.Y, o.Z)).ToList();
 
     /// <summary>Search for a moment. Called every tick; stays well under a tick so the server never stutters.</summary>
     public void Work(TimeSpan budget)
@@ -74,16 +68,20 @@ public sealed class Library(string moduleDirectory)
         {
             if (_search.MoveNext()) continue;
             _search = null;
-            Write($"arenas{Version}", Arenas.Select(a => new SavedArena(new(a.Hold.X, a.Hold.Y, a.Hold.Z, a.Yaw),
+            if (_searched) Write($"arenas{Version}", Arenas.Select(a => new SavedArena(new(a.Hold.X, a.Hold.Y, a.Hold.Z, a.Yaw),
                 a.Peeks.Select(p => new SavedPeek(F(p.Hide), F(p.Edge), F(p.Out), F(p.Wide), p.Distance)).ToList())));
-            Console.WriteLine($"[EZGG Crossfire] Finished searching {_map}: {Arenas.Count} spots.");
+            Console.WriteLine($"[EZGG Crossfire] {_map}: {_floor.Count} floor points, {Arenas.Count} spots.");
             return;
         }
     }
 
-    private IEnumerable<bool> SearchAll()
+    /// <param name="spots">False when the spots were loaded from disk and only the floor is needed, for new ones.</param>
+    private IEnumerable<bool> SearchAll(bool spots)
     {
+        _searched = spots;
         var seeds = KnownSpots();
+        foreach (var step in ArenaFinder.Explore(_world, seeds.Select(s => s.Hold).Concat(Spawns()), _floor)) yield return step;
+        if (!spots) yield break;
         _rnd.Shuffle(seeds);
         foreach (var s in seeds)
             foreach (var step in Search(s)) yield return step;

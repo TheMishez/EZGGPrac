@@ -90,6 +90,19 @@ public class FinderTests
     }
 
     [Fact]
+    public void ExploresTheReachableFloorOnly()
+    {
+        // A closed room from -300 to 300 with a pillar in it; the start outside the room has its own floor.
+        var room = new Boxes((-320, -320, 320, -300), (-320, 300, 320, 320), (-320, -320, -300, 320), (300, -320, 320, 320), (-40, -40, 40, 40));
+        var floor = new List<Vector3>();
+        foreach (var _ in ArenaFinder.Explore(room, [new(200, 200, 0)], floor)) { }
+        Assert.InRange(floor.Count, 60, 121);
+        Assert.True(floor.All(p => MathF.Abs(p.X) < 300 && MathF.Abs(p.Y) < 300), "walked through a wall");
+        Assert.True(floor.Any(p => p.X < -150 && p.Y < -150), "did not get around the pillar");
+        Assert.Equal(floor.Count, floor.Distinct().Count());
+    }
+
+    [Fact]
     public void InventsSpotsWithCoverBehind()
     {
         var corner = new Boxes((-100, -200, -60, 2000), (-100, -200, 200, -60));
