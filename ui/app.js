@@ -100,7 +100,7 @@ function prefire() {
       setting('autoSkip', 'If you keep dying', [[0, 'Stay on the route'], [3, 'Skip it after 3 deaths'], [5, 'Skip it after 5 deaths']], (v) => `autoskip ${v || 'off'}`),
       setting('headshot', 'Headshots only', true, (v) => `hs ${onOff(v)}`),
       setting('xray', 'See bots through walls', true, (v) => `xray ${onOff(v)}`),
-      setting('simpleBots', 'Use standard CS2 bots (try this if bots act strangely)', true)));
+      setting('simpleBots', 'Standard CS2 bots, if these act strangely (restart to apply)', true)));
   return [
     ...mapPicker(),
     el('h2', {}, 'Route'),
@@ -193,7 +193,7 @@ function dm() {
       setting('dmSkill', 'Skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard'], [3, 'Expert'], [5, 'Hardest']]),
       setting('dmFfa', 'Everyone is an enemy', true),
       setting('dmHeadshot', 'Headshots only', true)),
-    el('p', { class: 'small' }, running() && sameSession() ? 'Changes here apply the next time you press Play.' : 'Press B in game to change guns.'),
+    el('p', { class: 'small' }, running() && sameSession() ? 'To apply changes, press Stop and then Play.' : 'Press B in game to change guns.'),
   ];
 }
 
