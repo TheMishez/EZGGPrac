@@ -14,7 +14,7 @@ public class BotReactionTests
     }
 
     private static string Shipped([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
-        File.ReadAllText(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "resources", "bt", "bt_hard_config.kv3"));
+        File.ReadAllText(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "resources", "bt", "bt_hard_config.kv3")).Replace("\r", "");
 
     [Fact]
     public void ScalesTheShippedConfig()
