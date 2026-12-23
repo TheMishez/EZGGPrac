@@ -125,29 +125,22 @@ public class OpenPrefirePrac : BasePlugin
             // OnMapStartHandler(Server.MapName);
         }
 
-        // Register players already on the server. This used to run only on hotReload, so a manual
-        // unload-then-load left connected players without a status entry and every !freefrag command
-        // threw KeyNotFoundException until they reconnected.
-        foreach (var tempPlayer in Utilities.GetPlayers())
+        // EZGG Prac: when the mod loads together with the server there is no map or player list yet, and
+        // asking for them throws. OnMapStart and OnClientPutInServer do this work a moment later instead.
+        if (MapIsRunning())
         {
-            if (tempPlayer == null || !tempPlayer.IsValid || tempPlayer.IsBot || tempPlayer.IsHLTV)
+            foreach (var tempPlayer in Utilities.GetPlayers())
             {
-                continue;
+                if (tempPlayer == null || !tempPlayer.IsValid || tempPlayer.IsBot || tempPlayer.IsHLTV)
+                {
+                    continue;
+                }
+
+                OnClientPutInServerHandler(tempPlayer.Slot);
             }
 
-            OnClientPutInServerHandler(tempPlayer.Slot);
+            OnMapStartHandler(Server.MapName);
         }
-
-        // Setup map and practice routes
-        // Note 20250109: 
-        //   This line is moved from inside the hotReload block to support 
-        //   mannually-unload-then-load way of loading the plugin. It seems
-        //   work okay except throwing a "Failed to load practices on map" 
-        //   during server's cold start phase so I guess I'll just leave it
-        //   here. If the cold start is found broken in any future issues, 
-        //   find another way to do this. Otherwise delete these comments 
-        //   later.
-        OnMapStartHandler(Server.MapName);
 
         RegisterCommand();
 
@@ -157,6 +150,18 @@ public class OpenPrefirePrac : BasePlugin
         }
 
         Console.WriteLine("[OpenPrefirePrac] Plugin has been loaded. If the plugin is neither loaded along with server startup, nor reloaded on the fly, please reload it once to make it fully functional.");
+    }
+
+    private static bool MapIsRunning()
+    {
+        try
+        {
+            return Server.MaxPlayers > 0 && !string.IsNullOrEmpty(Server.MapName);
+        }
+        catch (NativeException)
+        {
+            return false;
+        }
     }
 
     public override void Unload(bool hotReload)
