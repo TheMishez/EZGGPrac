@@ -16,7 +16,9 @@ If CS2 doesn't connect, open its console and paste. The command is already copie
 
 ### Prefire
 
-Difficulty sets how fast bots react, from 500 ms on Easy to 50 ms on Nightmare. **Adaptive** starts at 300 ms, gets 15% faster after each deathless route and 20% slower when you keep dying. **More settings** has guns, headshots only, see-through walls, shifting bot positions, health, repeat and auto-skip.
+Difficulty sets how fast bots react and how well they aim, from 500 ms on Easy to 50 ms on Nightmare. **Harmless** bots look at you but never shoot. **Adaptive** starts at 300 ms, gets 15% faster after each deathless route and 20% slower when you keep dying. **More settings** has guns, headshots only, see-through walls, shifting bot positions, health, repeat and auto-skip.
+
+The Cache and Cobblestone routes were generated from the maps themselves, starting at the entrances and holding spots Valve uses for Retakes.
 
 ### Crossfire
 

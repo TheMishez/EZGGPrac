@@ -1,5 +1,5 @@
-**New mode: Crossfire.** Hold a spot while bots swing at you from the corners in front of you.
+**Bots behave like players now.** A CS2 update had made the game silently ignore our bot settings, so bots used the default brain: jumping, dodging and looking the wrong way. The difficulty levels did nothing, in Prefire too. Both are fixed, so expect the levels to feel different from before.
 
-- Works on every map. It finds the corners itself, 73 spots on Mirage alone
-- Swings, wide peeks, jiggles, jump peeks and crouch peeks, one to three bots at a time
-- Turn any spot you're standing on into an arena, and hide the ones you don't like
+- Crossfire bots keep their eyes on you while they peek and only jump on purpose
+- New Harmless level in Prefire and Crossfire: bots never shoot back
+- Prefire on Cache (10 routes) and Cobblestone (8 routes)

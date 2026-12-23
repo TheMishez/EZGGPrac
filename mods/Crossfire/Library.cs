@@ -18,7 +18,7 @@ public sealed class Library(string moduleDirectory)
     private sealed record SavedArena(SavedSeed Hold, List<SavedPeek> Peeks);
 
     /// <summary>Raise when the finder changes, so old results are searched again.</summary>
-    private const int Version = 1;
+    private const int Version = 2;
     private const int Invented = 40;
 
     private readonly GameWorld _world = new();
