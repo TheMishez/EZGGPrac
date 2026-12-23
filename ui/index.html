@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EZGG Prac</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>EZGG <b>Prac</b></h1>
+  <span id="where"></span>
+  <button id="folder" class="quiet">Open folder</button>
+  <button id="update" class="quiet">Update</button>
+  <button id="repair" class="quiet">Repair</button>
+</header>
+
+<main id="setup" hidden>
+  <h2>Install your practice server</h2>
+  <p>This downloads a second copy of CS2 that runs the practice modes on this PC. The copy you play on is never touched. It needs about 70 GB, and you can cancel and resume.</p>
+  <div class="row"><code id="dir"></code><button id="pick" class="quiet">Change folder</button></div>
+  <button id="install" class="go">Install</button>
+</main>
+
+<main id="busy" hidden>
+  <h2>Setting up</h2>
+  <p id="step">Starting</p>
+  <progress id="bar" max="100"></progress>
+  <button id="cancel" class="quiet">Cancel</button>
+</main>
+
+<main id="play" hidden>
+  <nav id="modes" role="radiogroup" aria-label="Mode"></nav>
+  <section>
+    <h2>Map</h2>
+    <div id="maps" role="radiogroup" aria-label="Map"></div>
+    <h2>Settings</h2>
+    <div id="options"></div>
+    <h2>In game</h2>
+    <dl id="help"></dl>
+  </section>
+</main>
+
+<p id="note" role="status" hidden></p>
+
+<footer id="foot" hidden>
+  <div><strong id="state">Server off</strong><code id="connect"></code></div>
+  <button id="stop" class="quiet" hidden>Stop</button>
+  <button id="join" class="go" hidden>Join in CS2</button>
+  <button id="start" class="go">Start server</button>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,676 @@
+//! Everything that touches the dedicated server's files: finding mod releases,
+//! unpacking them, patching gameinfo.gi and writing per-mode configs.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+
+pub type Res<T> = Result<T, String>;
+
+pub fn err<E: std::fmt::Display>(what: &str) -> impl Fn(E) -> String + '_ {
+    move |e| format!("{what}: {e}")
+}
+
+/// Folder layout under the chosen install directory.
+#[derive(Clone)]
+pub struct Layout {
+    pub root: PathBuf,
+}
+
+impl Layout {
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+    pub fn steamcmd_dir(&self) -> PathBuf {
+        self.root.join("steamcmd")
+    }
+    pub fn steamcmd(&self) -> PathBuf {
+        self.steamcmd_dir().join("steamcmd.exe")
+    }
+    pub fn server(&self) -> PathBuf {
+        self.root.join("server")
+    }
+    pub fn exe(&self) -> PathBuf {
+        self.server().join("game").join("bin").join("win64").join("cs2.exe")
+    }
+    pub fn csgo(&self) -> PathBuf {
+        self.server().join("game").join("csgo")
+    }
+    pub fn css(&self) -> PathBuf {
+        self.csgo().join("addons").join("counterstrikesharp")
+    }
+    pub fn plugins(&self) -> PathBuf {
+        self.css().join("plugins")
+    }
+    pub fn downloads(&self) -> PathBuf {
+        self.root.join("downloads")
+    }
+    pub fn versions_file(&self) -> PathBuf {
+        self.root.join("mods.json")
+    }
+    pub fn manifest(&self) -> PathBuf {
+        self.server().join("steamapps").join("appmanifest_730.acf")
+    }
+    pub fn versions(&self) -> BTreeMap<String, String> {
+        fs::read_to_string(self.versions_file())
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    }
+    pub fn game_installed(&self) -> bool {
+        self.exe().is_file()
+            && fs::read_to_string(self.manifest()).is_ok_and(|s| manifest_complete(&s))
+    }
+    pub fn mods_installed(&self) -> bool {
+        let v = self.versions();
+        MODS.iter().all(|m| v.contains_key(m.key))
+    }
+}
+
+/// StateFlags 4 = fully installed, nothing pending.
+pub fn manifest_complete(acf: &str) -> bool {
+    acf.lines().any(|l| {
+        let mut p = l.split('"').filter(|s| !s.trim().is_empty());
+        p.next() == Some("StateFlags") && p.next() == Some("4")
+    })
+}
+
+/// The mods must never go into the CS2 copy you play on.
+pub fn check_install_dir(dir: &Path) -> Res<()> {
+    if !dir.is_absolute() {
+        return Err("Pick a full folder path.".into());
+    }
+    if dir.parent().is_none() {
+        return Err("Pick a folder, not a whole drive.".into());
+    }
+    let in_steam = dir
+        .components()
+        .any(|c| c.as_os_str().to_string_lossy().eq_ignore_ascii_case("steamapps"));
+    if in_steam || dir.join("game").join("csgo").exists() || dir.join("csgo").exists() {
+        return Err("That looks like your real CS2 install. Pick a separate folder so your own game stays unmodified.".into());
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- releases
+
+pub enum Source {
+    Metamod,
+    GitHub(&'static str),
+}
+
+pub struct Mod {
+    pub key: &'static str,
+    pub source: Source,
+    /// Is this the release file we need?
+    pub wants: fn(&str) -> bool,
+    /// Where the archive's root goes, relative to game/csgo.
+    pub into: &'static str,
+}
+
+pub const MODS: &[Mod] = &[
+    Mod {
+        key: "Metamod",
+        source: Source::Metamod,
+        wants: |n| n.starts_with("mmsource-") && n.ends_with("-windows.zip"),
+        into: "",
+    },
+    Mod {
+        key: "CounterStrikeSharp",
+        source: Source::GitHub("roflmuffin/CounterStrikeSharp"),
+        wants: |n| n.starts_with("counterstrikesharp-with-runtime-windows-") && n.ends_with(".zip"),
+        into: "",
+    },
+    Mod {
+        key: "MatchZy",
+        source: Source::GitHub("shobhit-pathak/MatchZy"),
+        wants: |n| n.starts_with("MatchZy-") && n.ends_with(".zip") && !n.contains("with-cssharp"),
+        into: "",
+    },
+    Mod {
+        key: "OpenPrefirePrac",
+        source: Source::GitHub("lengran/OpenPrefirePrac"),
+        wants: |n| n.starts_with("OpenPrefirePrac") && n.ends_with(".zip"),
+        into: "addons/counterstrikesharp/plugins",
+    },
+];
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Asset {
+    pub version: String,
+    pub name: String,
+    pub url: String,
+    pub sha256: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct GhRelease {
+    tag_name: String,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
+    assets: Vec<GhAsset>,
+}
+
+#[derive(Deserialize)]
+pub struct GhAsset {
+    name: String,
+    browser_download_url: String,
+    #[serde(default)]
+    digest: Option<String>,
+}
+
+/// Newest release that actually has the file we need; stable ones first.
+pub fn pick_github(list: &[GhRelease], wants: fn(&str) -> bool) -> Option<Asset> {
+    let find = |pre: bool| {
+        list.iter()
+            .filter(|r| !r.draft && r.prerelease == pre)
+            .find_map(|r| {
+                r.assets.iter().find(|a| wants(&a.name)).map(|a| Asset {
+                    version: r.tag_name.clone(),
+                    name: a.name.clone(),
+                    url: a.browser_download_url.clone(),
+                    sha256: a
+                        .digest
+                        .as_deref()
+                        .and_then(|d| d.strip_prefix("sha256:"))
+                        .map(str::to_lowercase),
+                })
+            })
+    };
+    find(false).or_else(|| find(true))
+}
+
+/// The Metamod dev page lists builds newest first.
+pub fn pick_metamod(html: &str, wants: fn(&str) -> bool) -> Option<Asset> {
+    html.split(['"', '\''])
+        .filter(|s| s.starts_with("https://"))
+        .find_map(|url| {
+            let name = url.rsplit('/').next()?;
+            wants(name).then(|| Asset {
+                version: name
+                    .trim_start_matches("mmsource-")
+                    .trim_end_matches("-windows.zip")
+                    .into(),
+                name: name.into(),
+                url: url.into(),
+                sha256: None,
+            })
+        })
+}
+
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .user_agent("EZGG-Prac")
+        .timeout_connect(Some(std::time::Duration::from_secs(20)))
+        .build()
+        .into()
+}
+
+pub fn latest(m: &Mod) -> Res<Asset> {
+    let what = format!("Could not check for {}", m.key);
+    let get = |url: &str| -> Res<String> {
+        agent()
+            .get(url)
+            .call()
+            .map_err(err(&what))?
+            .body_mut()
+            .with_config()
+            .limit(50 << 20)
+            .read_to_string()
+            .map_err(err(&what))
+    };
+    let found = match m.source {
+        Source::Metamod => pick_metamod(
+            &get("https://www.metamodsource.net/downloads.php?branch=dev")?,
+            m.wants,
+        ),
+        Source::GitHub(repo) => {
+            let body = get(&format!("https://api.github.com/repos/{repo}/releases?per_page=20"))?;
+            let list: Vec<GhRelease> = serde_json::from_str(&body).map_err(err(&what))?;
+            pick_github(&list, m.wants)
+        }
+    };
+    found.ok_or_else(|| format!("{what}: no Windows download on its release page."))
+}
+
+/// `progress` gets a percentage and returns false to cancel.
+pub fn download(
+    url: &str,
+    to: &Path,
+    sha256: Option<&str>,
+    mut progress: impl FnMut(f64) -> bool,
+) -> Res<()> {
+    use sha2::{Digest, Sha256};
+    let what = format!("Download failed ({url})");
+    let mut resp = agent().get(url).call().map_err(err(&what))?;
+    let total = resp
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok()?.parse::<u64>().ok())
+        .unwrap_or(0);
+    make_parent(to)?;
+    let mut out = fs::File::create(to).map_err(err(&what))?;
+    let (mut hash, mut done, mut buf) = (Sha256::new(), 0u64, vec![0u8; 1 << 16]);
+    let mut body = resp.body_mut().as_reader();
+    loop {
+        let n = body.read(&mut buf).map_err(err(&what))?;
+        if n == 0 {
+            break;
+        }
+        out.write_all(&buf[..n]).map_err(err(&what))?;
+        hash.update(&buf[..n]);
+        done += n as u64;
+        let pct = if total > 0 { done as f64 / total as f64 * 100.0 } else { 0.0 };
+        if !progress(pct) {
+            return Err("Cancelled.".into());
+        }
+    }
+    if total > 0 && done != total {
+        return Err(format!("{what}: the connection dropped early."));
+    }
+    if let Some(want) = sha256 {
+        let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        if got != want {
+            return Err(format!("{what}: the file doesn't match its published checksum."));
+        }
+    }
+    Ok(())
+}
+
+fn make_parent(p: &Path) -> Res<()> {
+    match p.parent() {
+        Some(d) => fs::create_dir_all(d).map_err(err("Could not create a folder")),
+        None => Ok(()),
+    }
+}
+
+/// Files that are yours once they exist; updates must not reset them.
+fn is_user_file(rel: &Path) -> bool {
+    let s = rel.to_string_lossy().replace('\\', "/").to_lowercase();
+    [
+        "cfg/matchzy/savednades.json",
+        "cfg/matchzy/admins.json",
+        "cfg/matchzy/whitelist.cfg",
+        "cfg/matchzy/database.json",
+    ]
+    .iter()
+    .any(|f| s.ends_with(f))
+}
+
+pub fn unzip(archive: &Path, dest: &Path) -> Res<()> {
+    let what = format!("Could not unpack {}", archive.display());
+    let file = fs::File::open(archive).map_err(err(&what))?;
+    let mut z = zip::ZipArchive::new(file).map_err(err(&what))?;
+    for i in 0..z.len() {
+        let mut f = z.by_index(i).map_err(err(&what))?;
+        // enclosed_name refuses paths that climb out of the destination
+        let rel = f
+            .enclosed_name()
+            .ok_or_else(|| format!("{what}: unsafe path in archive"))?;
+        let to = dest.join(&rel);
+        if f.is_dir() {
+            fs::create_dir_all(&to).map_err(err(&what))?;
+            continue;
+        }
+        if to.exists() && is_user_file(&rel) {
+            continue;
+        }
+        make_parent(&to)?;
+        let mut out = fs::File::create(&to).map_err(err(&what))?;
+        io::copy(&mut f, &mut out).map_err(err(&what))?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- gameinfo.gi
+
+/// Returns None when already patched. CS2 updates restore the original file,
+/// so this runs before every start.
+pub fn patch_gameinfo(src: &str) -> Res<Option<String>> {
+    let is = |l: &str, a: &str, b: &str| {
+        let mut w = l.split_whitespace();
+        w.next() == Some(a) && w.next() == Some(b)
+    };
+    if src.lines().any(|l| is(l, "Game", "csgo/addons/metamod")) {
+        return Ok(None);
+    }
+    let eol = if src.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut out = String::with_capacity(src.len() + 64);
+    let mut done = false;
+    for l in src.split_inclusive('\n') {
+        out.push_str(l);
+        if !done && is(l, "Game_LowViolence", "csgo_lv") {
+            if !l.ends_with('\n') {
+                out.push_str(eol);
+            }
+            out.push_str("\t\t\tGame\tcsgo/addons/metamod");
+            out.push_str(eol);
+            done = true;
+        }
+    }
+    if done {
+        Ok(Some(out))
+    } else {
+        Err("gameinfo.gi changed in a CS2 update, so the mod loader can't be hooked in.".into())
+    }
+}
+
+pub fn ensure_gameinfo(l: &Layout) -> Res<()> {
+    let p = l.csgo().join("gameinfo.gi");
+    let src = fs::read_to_string(&p).map_err(err("Could not read gameinfo.gi"))?;
+    if let Some(new) = patch_gameinfo(&src)? {
+        fs::write(&p, new).map_err(err("Could not write gameinfo.gi"))?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- modes
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    Prefire,
+    Nades,
+    Dm,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Options {
+    pub mode: Mode,
+    pub map: String,
+    pub prefire_heal: u8,
+    pub prefire_full: bool,
+    pub prefire_weapon: u8,
+    pub prefire_hard_bots: bool,
+    pub dm_bots: u8,
+    pub dm_skill: u8,
+    pub dm_headshot: bool,
+    pub dm_ffa: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            mode: Mode::Prefire,
+            map: "de_mirage".into(),
+            prefire_heal: 3,
+            prefire_full: false,
+            prefire_weapon: 2,
+            prefire_hard_bots: true,
+            dm_bots: 10,
+            dm_skill: 2,
+            dm_headshot: false,
+            dm_ffa: true,
+        }
+    }
+}
+
+impl Options {
+    pub fn plugin(&self) -> Option<&'static str> {
+        match self.mode {
+            Mode::Prefire => Some("OpenPrefirePrac"),
+            Mode::Nades => Some("MatchZy"),
+            Mode::Dm => None,
+        }
+    }
+}
+
+pub fn valid_map(m: &str) -> bool {
+    !m.is_empty() && m.len() < 64 && m.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+const SWITCHED: [&str; 2] = ["OpenPrefirePrac", "MatchZy"];
+
+fn move_plugin(l: &Layout, name: &str, on: bool) -> Res<()> {
+    let live = l.plugins().join(name);
+    let parked = l.plugins().join("disabled").join(name);
+    let (from, to) = if on { (parked, live) } else { (live, parked) };
+    if !from.exists() {
+        return Ok(());
+    }
+    if to.exists() {
+        return Err(format!("There are two copies of {name} in the plugins folder. Delete {} and try again.", from.display()));
+    }
+    make_parent(&to)?;
+    fs::rename(&from, &to).map_err(|e| {
+        format!("Could not switch mods. Close any CS2 server window that is still open, then try again. ({e})")
+    })
+}
+
+/// Both plugins take over bots, warmup and cvars, so only one is ever live.
+pub fn set_active_plugin(l: &Layout, active: Option<&str>) -> Res<()> {
+    SWITCHED.iter().try_for_each(|p| move_plugin(l, p, active == Some(p)))
+}
+
+/// Updates unpack into the live folder, so bring everything back first.
+pub fn enable_all(l: &Layout) -> Res<()> {
+    SWITCHED.iter().try_for_each(|p| move_plugin(l, p, true))
+}
+
+pub fn dm_cfg(o: &Options) -> String {
+    let skill = o.dm_skill.min(5);
+    [
+        "// Written by EZGG Prac on every start".to_string(),
+        "mp_do_warmup_period 0".into(),
+        "mp_timelimit 60".into(),
+        "mp_maxrounds 0".into(),
+        "mp_autoteambalance 0".into(),
+        "mp_limitteams 0".into(),
+        "mp_autokick 0".into(),
+        "bot_join_after_player 0".into(),
+        format!("bot_difficulty {}", skill.min(3)),
+        format!("custom_bot_difficulty {skill}"),
+        "bot_quota_mode normal".into(),
+        format!("bot_quota {}", o.dm_bots.min(20)),
+        format!("mp_damage_headshot_only {}", o.dm_headshot as u8),
+        format!("mp_teammates_are_enemies {}", o.dm_ffa as u8),
+        String::new(),
+    ]
+    .join("\n")
+}
+
+const NADES_CFG: &str = "// Written by EZGG Prac on every start
+matchzy_autostart_mode 2
+matchzy_everyone_is_admin true
+matchzy_demo_recording_enabled false
+matchzy_kick_when_no_match_loaded false
+";
+
+pub fn prepare(l: &Layout, o: &Options) -> Res<()> {
+    if !valid_map(&o.map) {
+        return Err("Pick a map first.".into());
+    }
+    ensure_gameinfo(l)?;
+    set_active_plugin(l, o.plugin())?;
+    if let Some(p) = o.plugin() {
+        if !l.plugins().join(p).join(format!("{p}.dll")).is_file() {
+            return Err(format!("{p} is missing. Run Update to put it back."));
+        }
+    }
+    let (path, text) = match o.mode {
+        Mode::Prefire => (
+            l.plugins().join("OpenPrefirePrac").join("default_cfg.json"),
+            serde_json::json!({
+                "Difficulty": o.prefire_heal.min(5),
+                "TrainingMode": o.prefire_full as u8,
+                "BotWeapon": o.prefire_weapon.min(4),
+                "BotAimLock": if o.prefire_hard_bots { 2 } else { 0 },
+                "EquipPlayer": 1
+            })
+            .to_string(),
+        ),
+        Mode::Nades => (
+            l.csgo().join("cfg").join("MatchZy").join("config_override.cfg"),
+            NADES_CFG.to_string(),
+        ),
+        Mode::Dm => (
+            l.csgo().join("cfg").join("gamemode_deathmatch_server.cfg"),
+            dm_cfg(o),
+        ),
+    };
+    make_parent(&path)?;
+    fs::write(path, text).map_err(err("Could not write settings"))
+}
+
+pub fn server_args(o: &Options, port: u16) -> Vec<String> {
+    let alias = if o.mode == Mode::Dm { "deathmatch" } else { "competitive" };
+    let port = port.to_string();
+    [
+        "-dedicated", "-console", "-insecure", "-condebug", "-conclearlog",
+        "-port", &port, "-maxplayers_override", "64",
+        "+sv_lan", "1", "+sv_hibernate_when_empty", "0",
+        "+game_alias", alias, "+map", &o.map,
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
+fn names(d: PathBuf) -> Vec<String> {
+    let mut v: Vec<String> = fs::read_dir(d)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    v.sort();
+    v
+}
+
+/// (every bomb map the server has, the ones with prefire routes)
+pub fn maps(l: &Layout) -> (Vec<String>, Vec<String>) {
+    let all: Vec<String> = names(l.csgo().join("maps"))
+        .into_iter()
+        .filter_map(|n| n.strip_suffix(".vpk").map(String::from))
+        .filter(|n| n.starts_with("de_") && !n.ends_with("_vanity") && !n.ends_with("_preview"))
+        .collect();
+    let mut routes = names(l.plugins().join("OpenPrefirePrac").join("maps"));
+    routes.extend(names(l.plugins().join("disabled").join("OpenPrefirePrac").join("maps")));
+    routes.retain(|m| all.contains(m));
+    (all, routes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp(n: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("ezggprac-{n}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+    fn put(p: PathBuf, s: &str) {
+        make_parent(&p).unwrap();
+        fs::write(p, s).unwrap();
+    }
+    fn make_zip(p: &Path, files: &[(&str, &str)]) {
+        let mut z = zip::ZipWriter::new(fs::File::create(p).unwrap());
+        for (n, s) in files {
+            z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(s.as_bytes()).unwrap();
+        }
+        z.finish().unwrap();
+    }
+
+    #[test]
+    fn gameinfo_patch() {
+        let src = "\tSearchPaths\r\n\t{\r\n\t\t\tGame_LowViolence\tcsgo_lv // Perfect World content override\r\n\r\n\t\t\tGame\tcsgo\r\n\t}\r\n";
+        let out = patch_gameinfo(src).unwrap().unwrap();
+        assert!(out.contains("override\r\n\t\t\tGame\tcsgo/addons/metamod\r\n"));
+        assert_eq!(patch_gameinfo(&out).unwrap(), None);
+        assert_eq!(out.replace("\t\t\tGame\tcsgo/addons/metamod\r\n", ""), src);
+        assert!(patch_gameinfo("nothing here").is_err());
+    }
+
+    #[test]
+    fn release_picking() {
+        let j = r#"[
+          {"tag_name":"v3-beta","prerelease":true,"assets":[{"name":"MatchZy-3.zip","browser_download_url":"u3"}]},
+          {"tag_name":"v2","assets":[{"name":"MatchZy-2-with-cssharp-windows.zip","browser_download_url":"x"}]},
+          {"tag_name":"v1","assets":[{"name":"MatchZy-1.zip","browser_download_url":"u1","digest":"sha256:AB"}]}]"#;
+        let l: Vec<GhRelease> = serde_json::from_str(j).unwrap();
+        let a = pick_github(&l, MODS[2].wants).unwrap();
+        assert_eq!((a.version.as_str(), a.url.as_str(), a.sha256.as_deref()), ("v1", "u1", Some("ab")));
+        let html = "<a href='https://x/mmsource-2.0.0-git1491-linux.tar.gz'>\n<a href='https://x/mmsource-2.0.0-git1491-windows.zip'>";
+        assert_eq!(pick_metamod(html, MODS[0].wants).unwrap().version, "2.0.0-git1491");
+    }
+
+    #[test]
+    fn refuses_real_game() {
+        let d = tmp("dir");
+        assert!(check_install_dir(&d).is_ok());
+        assert!(check_install_dir(&d.join("SteamApps").join("common")).is_err());
+        fs::create_dir_all(d.join("game").join("csgo")).unwrap();
+        assert!(check_install_dir(&d).is_err());
+    }
+
+    #[test]
+    fn unzip_keeps_user_files_and_blocks_escape() {
+        let d = tmp("zip");
+        let out = d.join("out");
+        put(out.join("cfg/MatchZy/savednades.json"), "mine");
+        make_zip(&d.join("a.zip"), &[("cfg/MatchZy/savednades.json", "theirs"), ("cfg/MatchZy/prac.cfg", "new")]);
+        unzip(&d.join("a.zip"), &out).unwrap();
+        assert_eq!(fs::read_to_string(out.join("cfg/MatchZy/savednades.json")).unwrap(), "mine");
+        assert_eq!(fs::read_to_string(out.join("cfg/MatchZy/prac.cfg")).unwrap(), "new");
+        make_zip(&d.join("b.zip"), &[("../evil.txt", "x")]);
+        assert!(unzip(&d.join("b.zip"), &out).is_err());
+        assert!(!d.join("evil.txt").exists());
+    }
+
+    #[test]
+    fn only_one_plugin_live_per_mode() {
+        let l = Layout::new(tmp("mode"));
+        put(l.csgo().join("gameinfo.gi"), "Game_LowViolence csgo_lv\nGame csgo\n");
+        for p in SWITCHED {
+            put(l.plugins().join(p).join(format!("{p}.dll")), "");
+        }
+        let live = || SWITCHED.map(|p| l.plugins().join(p).exists());
+        let mut o = Options::default();
+        prepare(&l, &o).unwrap();
+        assert_eq!(live(), [true, false]);
+        o.mode = Mode::Nades;
+        prepare(&l, &o).unwrap();
+        assert_eq!(live(), [false, true]);
+        o.mode = Mode::Dm;
+        prepare(&l, &o).unwrap();
+        assert_eq!(live(), [false, false]);
+        let cfg = fs::read_to_string(l.csgo().join("cfg/gamemode_deathmatch_server.cfg")).unwrap();
+        assert!(cfg.contains("bot_quota 10\n"));
+        enable_all(&l).unwrap();
+        assert_eq!(live(), [true, true]);
+        o.map = "de_x; quit".into();
+        assert!(prepare(&l, &o).is_err());
+    }
+
+    #[test]
+    fn manifest_state() {
+        assert!(manifest_complete("\t\"StateFlags\"\t\t\"4\"\n"));
+        assert!(!manifest_complete("\t\"StateFlags\"\t\t\"1026\"\n"));
+    }
+
+    /// Real downloads. CI runs this on Windows: `cargo test -- --ignored`
+    #[test]
+    #[ignore]
+    fn live_mod_downloads() {
+        let l = Layout::new(tmp("live"));
+        for m in MODS {
+            let a = latest(m).unwrap();
+            println!("{} {} {}", m.key, a.version, a.name);
+            let z = l.downloads().join(&a.name);
+            download(&a.url, &z, a.sha256.as_deref(), |_| true).unwrap();
+            unzip(&z, &l.csgo().join(m.into)).unwrap();
+        }
+        assert!(l.csgo().join("addons/metamod/bin").is_dir());
+        assert!(l.css().join("bin/win64/counterstrikesharp.dll").is_file());
+        for p in SWITCHED {
+            assert!(l.plugins().join(p).join(format!("{p}.dll")).is_file(), "missing {p}");
+        }
+        assert!(l.plugins().join("OpenPrefirePrac/maps/de_mirage").is_dir());
+    }
+}

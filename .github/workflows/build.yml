@@ -1,0 +1,27 @@
+name: Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests
+        run: cargo test --locked
+      - name: Real mod downloads
+        run: cargo test --locked -- --ignored --nocapture
+        continue-on-error: true
+      - name: Build
+        run: cargo build --release --locked --features custom-protocol
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EZGG-Prac
+          path: src-tauri/target/release/ezgg-prac.exe
