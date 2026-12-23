@@ -1,6 +1,6 @@
 # EZGG Prac
 
-Local CS2 practice for Windows: prefire routes, a lineup library and bot deathmatch, on a server that runs on your own PC. Built with Rust and Tauri.
+Local CS2 practice for Windows: prefire routes, crossfire, a lineup library and bot deathmatch, on a server that runs on your own PC. Built with Rust and Tauri.
 
 ## Get it
 
@@ -17,6 +17,14 @@ If CS2 doesn't connect, open its console and paste. The command is already copie
 ### Prefire
 
 Difficulty sets how fast bots react, from 500 ms on Easy to 50 ms on Nightmare. **Adaptive** starts at 300 ms, gets 15% faster after each deathless route and 20% slower when you keep dying. **More settings** has guns, headshots only, see-through walls, shifting bot positions, health, repeat and auto-skip.
+
+### Crossfire
+
+You hold a spot and bots swing at you from the corners in front of you. Clear them and you move to the next spot. Pick the kind of peek, the distance and how many bots come at once.
+
+The spots come from the map itself: the mod starts from common holding positions and looks for places where cover hides a bot completely and one or two steps put it in full view. The first time on a map it keeps searching while you play, then remembers the result. **Hold from where I'm standing** makes a spot out of any position, and **Never show this spot** drops one for good.
+
+In chat: `!cross next`, `prev`, `restart`, `hold`, `never`, `mine`, `all`.
 
 ### Nades
 

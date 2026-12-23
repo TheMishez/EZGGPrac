@@ -68,8 +68,7 @@ public sealed class Library(string moduleDirectory)
         {
             if (_search.MoveNext()) continue;
             _search = null;
-            if (_searched) Write($"arenas{Version}", Arenas.Select(a => new SavedArena(new(a.Hold.X, a.Hold.Y, a.Hold.Z, a.Yaw),
-                a.Peeks.Select(p => new SavedPeek(F(p.Hide), F(p.Edge), F(p.Out), F(p.Wide), p.Distance)).ToList())));
+            if (_searched) Save();
             Console.WriteLine($"[EZGG Crossfire] {_map}: {_floor.Count} floor points, {Arenas.Count} spots.");
             return;
         }
@@ -94,6 +93,17 @@ public sealed class Library(string moduleDirectory)
             made++;
             foreach (var step in Search(s)) yield return step;
         }
+    }
+
+    private void Save() => Write($"arenas{Version}", Arenas.Select(a => new SavedArena(new(a.Hold.X, a.Hold.Y, a.Hold.Z, a.Yaw),
+        a.Peeks.Select(p => new SavedPeek(F(p.Hide), F(p.Edge), F(p.Out), F(p.Wide), p.Distance)).ToList())));
+
+    /// <summary>Forgets a corner that bots get stuck on.</summary>
+    public void Drop(Peek bad)
+    {
+        foreach (var a in Arenas) a.Peeks.RemoveAll(p => p == bad);
+        Arenas.RemoveAll(a => a.Peeks.Count < 2);
+        if (!Searching) Save();
     }
 
     private IEnumerable<bool> Search(Seed s)

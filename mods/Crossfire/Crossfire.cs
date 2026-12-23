@@ -26,6 +26,7 @@ public partial class Crossfire : BasePlugin
         public float SwingAt;
         public float? SeenAt;
         public int Tries;
+        public int Stuck;
     }
 
     private const float Leash = 260;
@@ -237,7 +238,7 @@ public partial class Crossfire : BasePlugin
         if (free.Count > 1 && last != null) free.Remove(last);
         if (free.Count == 0) return;
         f.Peek = free[_rnd.Next(free.Count)];
-        f.Tries = 0;
+        f.Tries = f.Stuck = 0;
         Plan(f);
 
         var items = BotLoadout.ItemsFor(_settings.BotWeapon, _rnd);
@@ -319,6 +320,14 @@ public partial class Crossfire : BasePlugin
         along = Vector3.Normalize(along with { Z = 0 });
         var want = peek.Hide + along * motion.Position;
         var error = (want - feet) with { Z = 0 };
+        // The map caught the bot on something the search didn't see. Use another corner and forget this one.
+        f.Stuck = error.Length() > 30 ? f.Stuck + 1 : 0;
+        if (f.Stuck > 12)
+        {
+            if (_arena is { Peeks.Count: > 2 } arena && arena.Peeks.Remove(peek)) _library.Drop(peek);
+            Send(bot);
+            return;
+        }
         // Ahead-of-time speed plus a pull towards the line, which also makes up for ground friction.
         var velocity = along * motion.Velocity + error * 12;
         if (velocity.Length() is var length and > 290) velocity *= 290 / length;
