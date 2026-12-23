@@ -1,10 +1,10 @@
 # EZGG Prac
 
-Local CS2 practice for Windows: prefire routes, a lineup library and bot deathmatch, on a server that runs on your own PC. Built with Rust and Tauri.
+Local CS2 practice for Windows: prefire routes, crossfire, a lineup library and bot deathmatch, on a server that runs on your own PC. Built with Rust and Tauri.
 
 ## Get it
 
-Open the latest green run under **Actions** and download **EZGG-Prac**. Or build it yourself with `build.cmd`, which needs [Rust](https://rustup.rs) and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+Download `EZGG-Prac.exe` from [Releases](https://github.com/TheMishez/EZGGPrac/releases/latest). It tells you when a new version is out and updates itself. Or build it yourself with `build.cmd`, which needs [Rust](https://rustup.rs) and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ## Use it
 
@@ -18,9 +18,19 @@ If CS2 doesn't connect, open its console and paste. The command is already copie
 
 Difficulty sets how fast bots react, from 500 ms on Easy to 50 ms on Nightmare. **Adaptive** starts at 300 ms, gets 15% faster after each deathless route and 20% slower when you keep dying. **More settings** has guns, headshots only, see-through walls, shifting bot positions, health, repeat and auto-skip.
 
+### Crossfire
+
+You hold a spot and bots swing at you from the corners in front of you. Clear them and you move to the next spot. Pick the kind of peek, the distance and how many bots come at once.
+
+The spots come from the map itself: the mod starts from common holding positions and looks for places where cover hides a bot completely and one or two steps put it in full view. The first time on a map it keeps searching while you play, then remembers the result. **Hold from where I'm standing** makes a spot out of any position, and **Never show this spot** drops one for good.
+
+In chat: `!cross next`, `prev`, `restart`, `hold`, `never`, `mine`, `all`.
+
 ### Nades
 
 Stand on a spot, hold the nade, aim, and save it from the app or with `.savenade name` in chat. You can also paste a `getpos` line or a code a friend shared.
+
+The server stops by itself 5 minutes after everyone has left. **Keep running** cancels that.
 
 ## How it stays off your game
 
@@ -35,6 +45,7 @@ Press **Update**. Big CS2 updates can break the mods until their authors release
 | Part | Where | License |
 |---|---|---|
 | EZGG Prefire, a fork of [Freefrag](https://github.com/largepelotas/Freefrag) and [OpenPrefirePrac](https://github.com/lengran/OpenPrefirePrac) | `mods/Prefire`, packed into the exe | MIT |
+| EZGG Crossfire | `mods/Crossfire`, packed into the exe | |
 | EZGG Bridge, the remote control | `mods/Bridge`, packed into the exe | |
 | [Metamod:Source](https://www.metamodsource.net) | downloaded on install | zlib/libpng |
 | [CounterStrikeSharp](https://github.com/roflmuffin/CounterStrikeSharp) | downloaded on install | GPL-3.0 with a plugin exception |

@@ -66,6 +66,7 @@ summary:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
 .settings { display: grid; gap: 10px; margin-top: 14px; max-width: 500px; }
 .settings label { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .remote { margin-top: 16px; }
+.remote + .remote { margin-top: 8px; }
 h2 + .remote { margin-top: 0; }
 
 .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -91,6 +92,12 @@ input[type=checkbox] { width: 20px; height: 20px; flex: none; accent-color: var(
 #menu div { position: absolute; right: 0; top: calc(100% + 6px); z-index: 2; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px; width: 190px; }
 #menu div button { display: block; width: 100%; text-align: left; background: none; padding: 8px 12px; }
 #menu div button:hover:not(:disabled) { background: var(--line); }
+
+#menu p { margin: 0; padding: 8px 12px; font-size: 13px; }
+
+#newer { display: flex; align-items: center; gap: 10px; padding: 10px 24px; background: #2a2408; }
+#newer span { flex: 1; }
+#newer .go { padding: 5px 16px; font-size: 15px; }
 
 #note { margin: 0; padding: 12px 24px; max-width: none; background: #2a2408; color: var(--text); user-select: text; }
 footer { display: flex; align-items: center; gap: 10px; padding: 14px 24px; border-top: 1px solid var(--line); }

@@ -74,7 +74,7 @@ public class Crossfire : BasePlugin
             "tv_enable 0", "sv_alltalk 1", "bot_allow_grenades 0", "bot_allow_shotguns 0", "bot_allow_pistols 1", "bot_allow_rifles 1", "bot_allow_snipers 1",
             "mp_autoteambalance 0", "mp_limitteams 0", "mp_autokick 0", "sv_auto_adjust_bot_difficulty 0", "bot_difficulty 3", "custom_bot_difficulty 5",
             "bot_max_vision_distance_override 99999", "bot_chatter off", "bot_join_after_player 0", "bot_quota_mode normal", "bot_quota 0",
-            "mp_free_armor 2", "mp_buy_anywhere 1", "mp_buytime 9999", "mp_maxmoney 60000", "mp_startmoney 60000", "sv_infinite_ammo 2",
+            "mp_free_armor 2", "mp_buy_anywhere 1", "mp_buytime 9999", "mp_maxmoney 60000", "mp_startmoney 60000",
             "mp_death_drop_gun 0", "mp_death_drop_grenade 0", "mp_respawn_immunitytime -1", "mp_team_intro_time 0", "mp_warmup_pausetimer 1", "mp_warmup_start",
         }) Server.ExecuteCommand(c);
         ApplyReaction();
@@ -127,6 +127,17 @@ public class Crossfire : BasePlugin
         Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iHealth");
     }
 
+    /// <summary>Spare magazines never run out. You still have to reload.</summary>
+    private static void TopUp(CCSPlayerController p)
+    {
+        foreach (var handle in p.PlayerPawn.Value?.WeaponServices?.MyWeapons ?? Enumerable.Empty<CounterStrikeSharp.API.Modules.Utils.CHandle<CBasePlayerWeapon>>())
+        {
+            if (handle.Value is not { IsValid: true } gun || gun.DesignerName.Contains("knife") || gun.DesignerName.Contains("grenade") || gun.DesignerName.Contains("flash")) continue;
+            gun.ReserveAmmo[0] = 90;
+            Utilities.SetStateChanged(gun, "CBasePlayerWeapon", "m_pReserveAmmo");
+        }
+    }
+
     private void Later(float seconds, Action act)
     {
         var run = _run;
@@ -144,7 +155,7 @@ public class Crossfire : BasePlugin
             _playing = false;
             _arena = null;
             _nextTry = Server.CurrentTime + 1;
-            player.PrintToCenter(_library.Searching ? "Finding angles on this map..." : "No spots match these settings. Try another distance.");
+            player.PrintToCenter(!_library.HasFloor ? "This map has no bot navigation data, so Crossfire can't find angles." : _library.Searching ? "Finding angles on this map..." : "No spots match these settings. Try another distance.");
             return;
         }
         _history.Add(arena);
@@ -184,10 +195,12 @@ public class Crossfire : BasePlugin
         player.PrintToCenter("Get ready");
 
         var bots = Math.Min(_settings.AtOnce, arena.Peeks.Count);
+        // After switching sides the old bots would be teammates
+        if (Utilities.GetPlayers().Any(b => IsBot(b) && b.TeamNum == player.TeamNum)) Server.ExecuteCommand("bot_kick");
         Server.ExecuteCommand($"bot_quota {bots}");
         // Bots go behind their new corners at once, so none is left standing in the open, but wait to swing.
         _liveAt = Server.CurrentTime + 1.1f;
-        foreach (var bot in Utilities.GetPlayers().Where(IsBot).Take(bots).ToList())
+        foreach (var bot in Utilities.GetPlayers().Where(b => IsBot(b) && b.TeamNum != player.TeamNum).Take(bots).ToList())
             if (Alive(bot)) Send(bot); else bot.Respawn();
     }
 
@@ -364,6 +377,7 @@ public class Crossfire : BasePlugin
         {
             _score.Kill(e.Headshot, ms);
             if (Alive(player)) SetHealth(player, _settings.HealthAfterKill(player.PlayerPawn.Value!.Health));
+            if (Alive(player)) TopUp(player);
             player.PrintToCenter($"{_score.Kills} / {_settings.Kills}{(ms is { } t ? $"   {t} ms" : "")}{(e.Headshot ? "   headshot" : "")}");
             if (_score.Kills >= _settings.Kills) { Cleared(player); return; }
         }

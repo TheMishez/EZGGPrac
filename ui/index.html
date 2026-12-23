@@ -14,9 +14,17 @@
     <div>
       <button id="repair">Repair install</button>
       <button id="folder">Open install folder</button>
+      <button id="checknew">Check for a new version</button>
+      <p id="version"></p>
     </div>
   </details>
 </header>
+
+<div id="newer" hidden>
+  <span id="newertext"></span>
+  <button id="getnew" class="go">Update now</button>
+  <button id="later" class="quiet">Later</button>
+</div>
 
 <main id="setup" hidden>
   <h2>Set up your practice server</h2>
@@ -42,6 +50,7 @@
 
 <footer id="foot" hidden>
   <div><strong id="state"></strong><span id="hint"></span></div>
+  <button id="keep" class="quiet strong" hidden>Keep running</button>
   <button id="stop" class="quiet" hidden>Stop</button>
   <button id="go" class="go"></button>
 </footer>

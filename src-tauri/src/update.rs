@@ -127,6 +127,17 @@ mod tests {
         assert!(pick(&release("nightly", sum), "0.3.0").is_none());
     }
 
+    /// Real Releases page; nothing published yet is fine too.
+    #[test]
+    #[ignore]
+    fn live_check() {
+        if let Ok(mut r) = agent().get(LATEST).call() {
+            let u = pick(&r.body_mut().read_to_string().unwrap(), "0.0.1").expect("the published release can't be installed");
+            println!("newest release: {}", u.version);
+        }
+        check().unwrap();
+    }
+
     #[test]
     fn swap_replaces_and_rolls_back() {
         let d = std::env::temp_dir().join(format!("ezggprac-swap-{}", std::process::id()));

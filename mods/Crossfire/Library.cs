@@ -32,6 +32,7 @@ public sealed class Library(string moduleDirectory)
     public List<Arena> Arenas { get; } = [];
     public List<Seed> Mine { get; } = [];
     public bool Searching => _search != null;
+    public bool HasFloor => _floor.Count > 0;
 
     private string DataFile(string kind) => Path.Combine(moduleDirectory, "data", $"{_map}.{kind}.json");
 

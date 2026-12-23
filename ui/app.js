@@ -16,6 +16,7 @@ function el(tag, props = {}, ...kids) {
 
 const MODES = {
   prefire: ['Prefire', 'Clear angles against bots'],
+  crossfire: ['Crossfire', 'Hold a spot while bots swing at you'],
   nades: ['Nades', 'Learn, save and replay lineups'],
   dm: ['Bot deathmatch', 'Warm up with constant fights'],
 };
@@ -26,6 +27,15 @@ const LEVELS = [
   ['hard', 'Hard', 180, 'Bots react like a very fast player'],
   ['nightmare', 'Nightmare', 50, 'Bots snap to your head right away'],
   ['adaptive', 'Adaptive', null, 'Starts normal, gets faster when you clear a route and slower when you keep dying'],
+];
+
+const PEEKS = [
+  ['mix', 'Mix', 'A bit of everything, like a real match'],
+  ['swing', 'Swing', 'Out from cover, stop, shoot'],
+  ['wide', 'Wide', 'Big fast swings, far from the corner'],
+  ['jiggle', 'Jiggle', 'Shoulder peeks to bait your shot, then a real one'],
+  ['jump', 'Jump', 'Jumping out from cover'],
+  ['crouch', 'Crouch', 'Swing out and drop to a crouch'],
 ];
 
 const KINDS = ['Smoke', 'Flash', 'Molly', 'HE'];
@@ -59,9 +69,11 @@ function choices(label, items, picked, pick, cls) {
     el('button', { role: 'radio', 'aria-checked': String(id === picked), onclick: () => { pick(id); save(); draw(); } }, ...kids)));
 }
 
+const CMD = { prefire: 'css_freefrag', crossfire: 'css_cross' };
+
 /** A setting row. `cmd` turns the value into the command that applies it mid-game. */
 function setting(key, label, kind, cmd) {
-  const apply = (v) => { opts[key] = v; save(); if (cmd && live()) send(`css_freefrag ${cmd(v)}`); };
+  const apply = (v) => { opts[key] = v; save(); if (cmd && live()) send(`${CMD[opts.mode]} ${cmd(v)}`); };
   let input;
   if (kind === true) input = el('input', { type: 'checkbox', onchange: () => apply(input.checked) });
   else input = el('select', { onchange: () => apply(JSON.parse(input.value)) }, ...kind.map(([v, t]) => new Option(t, JSON.stringify(v))));
@@ -80,35 +92,75 @@ function setLevel(id) {
   const ms = LEVELS.find((l) => l[0] === id)[2];
   opts.adaptive = id === 'adaptive';
   opts.reaction = ms ?? 300;
-  if (live()) { send(`css_freefrag adapt ${onOff(opts.adaptive)}`); send(`css_freefrag react ${opts.reaction}`); }
+  if (live()) { send(`${CMD[opts.mode]} adapt ${onOff(opts.adaptive)}`); send(`${CMD[opts.mode]} react ${opts.reaction}`); }
 }
+
+const difficulty = () => [
+  el('h2', {}, 'Difficulty'),
+  choices('Difficulty', LEVELS.map(([id, name]) => [id, name]), levelNow(), setLevel, 'segments'),
+  el('p', { class: 'small' }, opts.simpleBots ? 'Standard CS2 bots are on, so this has no effect.' : LEVELS.find((l) => l[0] === levelNow())?.[3] || ''),
+];
+
+const moreSettings = (...rows) => {
+  const more = el('details', { open: openMore, ontoggle: () => { openMore = more.open; } }, el('summary', {}, 'More settings'), el('div', { class: 'settings' }, ...rows));
+  return more;
+};
+
+// The same in both bot modes
+const yourGun = () => setting('gun', 'Your gun', [['ak', 'AK-47'], ['m4', 'M4A4'], ['m4a1s', 'M4A1-S'], ['awp', 'AWP'], ['deagle', 'Desert Eagle'], ['usp', 'USP-S'], ['glock', 'Glock'], ['none', 'Pistol only']], (v) => `gun ${v}`);
+const botGuns = () => setting('botWeapon', 'Bot guns', [[2, 'AK-47'], [1, 'UMP-45'], [3, 'Scout'], [4, 'AWP'], [5, 'Pistols'], [6, 'Eco round'], [7, 'Force buy'], [0, 'Random']], (v) => `bw ${['rand', 'ump', 'ak', 'sct', 'awp', 'pistol', 'eco', 'force'][v]}`);
+const yourHealth = (cmd) => setting('heal', 'Your health', [[0, 'No healing'], [2, '+25 per kill'], [3, 'Back to 100 per kill'], [4, '+100 per kill'], [1, 'Start with 500'], [5, '+500 per kill']], cmd);
+const botHealth = () => setting('botHealth', 'Bot health', [[1, '1 HP'], [50, '50 HP'], [100, '100 HP'], [200, '200 HP']], (v) => `bothp ${v}`);
+const headshots = () => setting('headshot', 'Headshots only', true, (v) => `hs ${onOff(v)}`);
+const simpleBots = () => setting('simpleBots', 'Standard CS2 bots, if these act strangely (restart to apply)', true);
+
+// ------------------------------------------------------------ crossfire
+
+function crossfire() {
+  const pick = (key, cmd) => (v) => { opts[key] = v; if (live()) send(`css_cross ${cmd} ${v}`); };
+  const quick = (text, cmd, cls = 'quiet') => el('button', { class: cls, disabled: !live(), title: live() ? '' : 'Press Play first', onclick: () => send(`css_cross ${cmd}`) }, text);
+  return [
+    ...mapPicker(),
+    ...difficulty(),
+    el('h2', {}, 'Peeks'),
+    choices('Peeks', PEEKS.map(([id, name]) => [id, name]), opts.crossStyle, pick('crossStyle', 'style'), 'segments'),
+    el('p', { class: 'small' }, PEEKS.find((p) => p[0] === opts.crossStyle)?.[2] || ''),
+    el('h2', {}, 'Distance'),
+    choices('Distance', [['any', 'Any'], ['close', 'Close'], ['mid', 'Medium'], ['long', 'Long']], opts.crossRange, pick('crossRange', 'range'), 'segments'),
+    el('h2', {}, 'Spots'),
+    el('div', { class: 'remote' }, quick('Next spot', 'next'), quick('Previous', 'prev'), quick('Start over', 'restart'), quick('Never show this spot', 'never')),
+    el('div', { class: 'remote' }, quick('Hold from where I\'m standing', 'hold', 'quiet strong'), quick('Only my spots', 'mine'), quick('All spots', 'all')),
+    el('p', { class: 'small' }, 'To make your own, stand where you\'d hold, look at the entrance and press the button. It finds the corners in front of you and saves the spot.'),
+    moreSettings(
+      setting('crossKills', 'Kills to clear a spot', [3, 5, 8, 12, 20].map((n) => [n, String(n)]), (v) => `kills ${v}`),
+      setting('crossAtOnce', 'Bots at once', [[1, 'One'], [2, 'Two'], [3, 'Three']], (v) => `atonce ${v}`),
+      setting('crossPace', 'Time between peeks', [['slow', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']], (v) => `pace ${v}`),
+      setting('crossRepeat', 'After you clear a spot', [[false, 'Go to a new one'], [true, 'Repeat it']], (v) => `repeat ${onOff(v)}`),
+      setting('crossSkip', 'If you keep dying', [[0, 'Stay on the spot'], [3, 'Move on after 3 deaths'], [5, 'Move on after 5 deaths']], (v) => `skip ${v || 'off'}`),
+      yourGun(), botGuns(), yourHealth((v) => `heal ${v}`), botHealth(), headshots(), simpleBots()),
+  ];
+}
+
+// ------------------------------------------------------------ prefire screen
 
 function prefire() {
   const routes = maps().find((m) => m.id === opts.map)?.routes || [];
   const start = (id) => { opts.route = id; if (live() && id) send(`css_freefrag prac ${id}`); };
-  const level = LEVELS.find((l) => l[0] === levelNow());
-  const more = el('details', { open: openMore, ontoggle: () => { openMore = more.open; } },
-    el('summary', {}, 'More settings'),
-    el('div', { class: 'settings' },
-      setting('gun', 'Your gun', [['ak', 'AK-47'], ['m4', 'M4A4'], ['m4a1s', 'M4A1-S'], ['awp', 'AWP'], ['deagle', 'Desert Eagle'], ['usp', 'USP-S'], ['glock', 'Glock'], ['none', 'Pistol only']], (v) => `gun ${v}`),
-      setting('botWeapon', 'Bot guns', [[2, 'AK-47'], [1, 'UMP-45'], [3, 'Scout'], [4, 'AWP'], [5, 'Pistols'], [6, 'Eco round'], [7, 'Force buy'], [0, 'Random']], (v) => `bw ${['rand', 'ump', 'ak', 'sct', 'awp', 'pistol', 'eco', 'force'][v]}`),
-      setting('full', 'Angles', [[false, 'Random ones each run'], [true, 'Every angle']], (v) => `mode ${v ? 'full' : 'rand'}`),
-      setting('jitter', 'Bot positions', [[0, 'Always the same'], [16, 'Shift a little'], [32, 'Shift more'], [64, 'Shift a lot']], (v) => `jitter ${v}`),
-      setting('heal', 'Your health', [[0, 'No healing'], [2, '+25 per kill'], [3, 'Back to 100 per kill'], [4, '+100 per kill'], [1, 'Start with 500'], [5, '+500 per kill']], (v) => `df ${6 - v}`),
-      setting('botHealth', 'Bot health', [[1, '1 HP'], [50, '50 HP'], [100, '100 HP'], [200, '200 HP']], (v) => `bothp ${v}`),
-      setting('repeat', 'When a route ends', [[0, 'Stop'], [3, 'Repeat 3 times'], [-1, 'Keep repeating']], (v) => `repeat ${v === -1 ? 'inf' : v || 'off'}`),
-      setting('autoSkip', 'If you keep dying', [[0, 'Stay on the route'], [3, 'Skip it after 3 deaths'], [5, 'Skip it after 5 deaths']], (v) => `autoskip ${v || 'off'}`),
-      setting('headshot', 'Headshots only', true, (v) => `hs ${onOff(v)}`),
-      setting('xray', 'See bots through walls', true, (v) => `xray ${onOff(v)}`),
-      setting('simpleBots', 'Standard CS2 bots, if these act strangely (restart to apply)', true)));
   return [
     ...mapPicker(),
     el('h2', {}, 'Route'),
     choices('Route', [['', 'Pick in game'], ...routes.map((r) => [r.id, r.name])], opts.route, start, 'list'),
-    el('h2', {}, 'Difficulty'),
-    choices('Difficulty', LEVELS.map(([id, name]) => [id, name]), levelNow(), setLevel, 'segments'),
-    el('p', { class: 'small' }, opts.simpleBots ? 'Standard CS2 bots are on, so this has no effect.' : level?.[3] || ''),
-    more,
+    ...difficulty(),
+    moreSettings(
+      yourGun(), botGuns(),
+      setting('full', 'Angles', [[false, 'Random ones each run'], [true, 'Every angle']], (v) => `mode ${v ? 'full' : 'rand'}`),
+      setting('jitter', 'Bot positions', [[0, 'Always the same'], [16, 'Shift a little'], [32, 'Shift more'], [64, 'Shift a lot']], (v) => `jitter ${v}`),
+      yourHealth((v) => `df ${6 - v}`), botHealth(),
+      setting('repeat', 'When a route ends', [[0, 'Stop'], [3, 'Repeat 3 times'], [-1, 'Keep repeating']], (v) => `repeat ${v === -1 ? 'inf' : v || 'off'}`),
+      setting('autoSkip', 'If you keep dying', [[0, 'Stay on the route'], [3, 'Skip it after 3 deaths'], [5, 'Skip it after 5 deaths']], (v) => `autoskip ${v || 'off'}`),
+      headshots(),
+      setting('xray', 'See bots through walls', true, (v) => `xray ${onOff(v)}`),
+      simpleBots()),
     live() && el('div', { class: 'remote' }, el('button', { class: 'quiet', onclick: () => send('css_freefrag exit') }, 'End route'), el('button', { class: 'quiet', onclick: () => send('css_freefrag top') }, 'Show best times in chat')),
   ];
 }
@@ -211,7 +263,7 @@ function draw() {
   if (!maps().some((m) => m.id === opts.map)) { opts.map = maps()[0]?.id || ''; opts.route = ''; }
   $('modes').replaceChildren(...Object.entries(MODES).map(([id, [name, about]]) =>
     el('button', { role: 'radio', 'aria-checked': String(id === opts.mode), onclick: () => { opts.mode = id; save(); draw(); $('panel').scrollTop = 0; } }, el('strong', {}, name), el('span', {}, about))));
-  $('panel').replaceChildren(...{ prefire, nades, dm }[opts.mode]().filter(Boolean));
+  $('panel').replaceChildren(...{ prefire, crossfire, nades, dm }[opts.mode]().filter(Boolean));
   drawFoot();
 }
 
@@ -219,6 +271,8 @@ function drawFoot() {
   const on = running();
   const where = session && `${MODES[session.mode][0]} on ${mapName(session.map)}`;
   let title = 'Ready when you are', hint = 'Play starts the server and connects CS2 for you.', go = 'Play';
+  if (status.idled) { title = 'Server stopped'; hint = 'Nobody was in it for 5 minutes.'; }
+  const leaving = status.state === 'ready' && status.stopsIn != null;
   if (status.state === 'starting') { title = `Starting ${where}`; hint = 'This can take a minute. CS2 connects by itself.'; go = 'Starting'; }
   if (status.state === 'ready') {
     title = where;
@@ -228,12 +282,14 @@ function drawFoot() {
     if (session.mode === 'dm' && status.live?.playing) hint = 'You\'re in. Good luck.';
     go = 'Join again';
   }
+  if (leaving) hint = `Nobody is in. Stopping in ${Math.floor(status.stopsIn / 60)}:${String(status.stopsIn % 60).padStart(2, '0')}.`;
   if (on && !sameSession()) { go = 'Switch to this'; hint = `Restarts the server for ${MODES[opts.mode][0]} on ${mapName(opts.map)}.`; }
   $('state').textContent = title;
   $('hint').textContent = hint;
   $('go').textContent = go;
   $('go').hidden = status.state === 'ready' && sameSession() && !!status.live?.player;
   $('go').disabled = !opts.map || (status.state === 'starting' && sameSession());
+  $('keep').hidden = !leaving;
   $('stop').hidden = !on;
   for (const id of ['update', 'repair']) { $(id).disabled = on; $(id).title = on ? 'Stop the server first' : ''; }
 }
@@ -274,6 +330,26 @@ async function poll() {
   } finally { polling = false; }
 }
 
+// ------------------------------------------------------------ new versions
+
+async function lookForUpdate(asked) {
+  const u = await invoke('check_update');
+  if (u) $('newertext').textContent = `EZGG Prac ${u.version} is out. Your server and lineups stay as they are.`;
+  else if (asked) note('You have the newest version.');
+  $('newer').hidden = !u;
+}
+
+async function getUpdate() {
+  if (info.installing) throw 'Wait for the install to finish, then update.';
+  $('getnew').disabled = $('later').disabled = true;
+  try {
+    if (running()) await stop();
+    await invoke('apply_update');
+  } finally { $('getnew').disabled = $('later').disabled = false; }
+}
+
+async function stop() { autoJoin = false; await invoke('stop'); status = { state: 'stopped' }; session = null; draw(); }
+
 async function refresh() {
   info = await invoke('info');
   opts ||= info.settings.options;
@@ -303,10 +379,18 @@ $('repair').onclick = () => install(true);
 $('cancel').onclick = () => { $('step').textContent = 'Cancelling'; invoke('cancel_install'); };
 $('folder').onclick = () => { $('menu').open = false; run(() => invoke('open_folder')); };
 $('go').onclick = () => { $('go').disabled = true; run(play).then(drawFoot); };
-$('stop').onclick = () => run(async () => { autoJoin = false; await invoke('stop'); status = { state: 'stopped' }; session = null; draw(); });
+$('stop').onclick = () => run(stop);
+$('keep').onclick = () => run(async () => { await invoke('keep_running'); status.stopsIn = null; drawFoot(); });
+$('checknew').onclick = () => { $('menu').open = false; run(() => lookForUpdate(true)); };
+$('getnew').onclick = () => run(getUpdate);
+$('later').onclick = () => { $('newer').hidden = true; };
+listen('update', ({ payload }) => { $('newertext').textContent = `Downloading the new version, ${Math.floor(payload)}%. It restarts by itself.`; });
 document.addEventListener('click', (e) => { if (!$('menu').contains(e.target)) $('menu').open = false; });
 // Lineups saved from chat show up when you come back to this window.
 window.addEventListener('focus', () => { if (info?.installed && opts.mode === 'nades' && document.activeElement === document.body) loadLineups().then(draw).catch(() => {}); });
 
 run(refresh);
+window.__TAURI__.app.getVersion().then((v) => { $('version').textContent = `Version ${v}`; }).catch(() => {});
+// Being offline is fine; just don't offer anything.
+lookForUpdate(false).catch(() => {});
 setInterval(() => poll().catch(() => {}), 1000);
