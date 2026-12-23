@@ -9,19 +9,36 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: src-tauri
+    env:
+      GITHUB_TOKEN: ""
     steps:
       - uses: actions/checkout@v4
-      - name: Unit tests
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - name: Test the prefire mod
+        run: dotnet test mods/Prefire/tests/OpenPrefirePrac.Tests
+      - name: Build the mods
+        run: ./mods/build.ps1
+      - name: Test the launcher
         run: cargo test --locked
-      - name: Real mod downloads
-        run: cargo test --locked -- --ignored --nocapture
-        continue-on-error: true
-      - name: Build
+        working-directory: src-tauri
+      - name: Build the launcher
         run: cargo build --release --locked --features custom-protocol
+        working-directory: src-tauri
+      - name: Name the exe
+        run: Copy-Item src-tauri/target/release/ezgg-prac.exe "EZGG Prac.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: EZGG-Prac
-          path: src-tauri/target/release/ezgg-prac.exe
+          path: EZGG Prac.exe
+      # Last, so a mod site being down never blocks the build
+      - name: Install the real mods
+        run: cargo test --locked -- --ignored --nocapture
+        working-directory: src-tauri

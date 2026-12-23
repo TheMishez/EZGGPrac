@@ -16,7 +16,7 @@ p { margin: 0 0 18px; max-width: 60ch; color: var(--dim); }
 code { font: 13px Consolas, monospace; user-select: text; }
 
 header { display: flex; align-items: center; gap: 8px; padding: 14px 24px; border-bottom: 1px solid var(--line); }
-#where { flex: 1; }
+h1 { flex: 1; }
 
 button { font: inherit; color: inherit; cursor: pointer; border-radius: 4px; border: 1px solid transparent; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
@@ -33,7 +33,7 @@ main { flex: 1; min-height: 0; }
 .row code { flex: 1; overflow-wrap: anywhere; }
 progress { display: block; width: 100%; height: 8px; margin-bottom: 24px; accent-color: var(--yellow); }
 
-#play { display: grid; grid-template-columns: 270px 1fr; }
+#play { display: grid; grid-template-columns: 250px 1fr; }
 #modes { border-right: 1px solid var(--line); overflow: auto; }
 #modes button { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 18px 24px; }
 #modes button:focus-visible { outline-offset: -3px; }
@@ -42,22 +42,61 @@ progress { display: block; width: 100%; height: 8px; margin-bottom: 24px; accent
 #modes button:hover:not([aria-checked=true]) { background: var(--panel); }
 #modes [aria-checked=true] { background: var(--yellow); color: #14130c; }
 #modes [aria-checked=true] span { color: #3b3410; }
-section { padding: 22px 28px; overflow: auto; }
-#maps { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }
-#maps button { background: var(--panel); border-color: var(--line); padding: 8px 16px; }
-#maps button:hover { border-color: var(--dim); }
-#maps [aria-checked=true] { border-color: var(--yellow); color: var(--yellow); }
-#options { display: grid; gap: 12px; margin-bottom: 28px; max-width: 470px; }
-#options label { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-select, input[type=number] { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; width: 230px; }
-input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--yellow); }
-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0; }
-dt { font: 13px/1.7 Consolas, monospace; color: var(--yellow); user-select: text; }
-dd { margin: 0; color: var(--dim); }
+
+#panel { padding: 22px 28px 28px; overflow: auto; }
+#panel h2 { margin-top: 26px; }
+#panel h2:first-child { margin-top: 0; }
+.small { font-size: 14px; margin: 8px 0 0; }
+.empty { margin: 12px 0 0; }
+
+.chips, .remote { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips button { background: var(--panel); border-color: var(--line); padding: 8px 16px; }
+.segments { display: flex; border: 1px solid var(--line); border-radius: 4px; width: max-content; }
+.segments button { background: none; border: 0; padding: 7px 16px; }
+.segments button + button { border-left: 1px solid var(--line); border-radius: 0; }
+.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 6px; }
+.list button { background: var(--panel); border-color: var(--line); padding: 8px 14px; text-align: left; }
+.chips button:hover, .list button:hover { border-color: var(--dim); }
+.chips [aria-checked=true], .list [aria-checked=true] { border-color: var(--yellow); color: var(--yellow); }
+.segments [aria-checked=true] { background: var(--yellow); color: #14130c; font-weight: 600; }
+
+details { margin-top: 16px; }
+summary { cursor: pointer; width: max-content; border-radius: 4px; }
+summary:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+.settings { display: grid; gap: 10px; margin-top: 14px; max-width: 500px; }
+.settings label { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.remote { margin-top: 16px; }
+h2 + .remote { margin-top: 0; }
+
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+details .bar { margin-top: 12px; }
+select, input[type=text], input[type=search] { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; }
+.settings select { width: 230px; }
+.bar input { flex: 1; min-width: 150px; }
+input::placeholder { color: #8d8a7f; }
+input[type=checkbox] { width: 20px; height: 20px; flex: none; accent-color: var(--yellow); }
+.strong { border-color: var(--yellow); color: var(--yellow); }
+.strong:hover:not(:disabled) { border-color: #ffd633; }
+
+.lineups { list-style: none; margin: 12px 0 0; padding: 0; }
+.lineups li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag { width: 68px; color: var(--dim); font-size: 14px; }
+.tag.Molly, .tag.HE { color: #f08a4b; }
+.tag.Flash { color: #f3eab0; }
+
+#menu { margin: 0; position: relative; }
+#menu summary { list-style: none; border: 1px solid var(--line); }
+#menu summary::-webkit-details-marker { display: none; }
+#menu div { position: absolute; right: 0; top: calc(100% + 6px); z-index: 2; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px; width: 190px; }
+#menu div button { display: block; width: 100%; text-align: left; background: none; padding: 8px 12px; }
+#menu div button:hover:not(:disabled) { background: var(--line); }
 
 #note { margin: 0; padding: 12px 24px; max-width: none; background: #2a2408; color: var(--text); user-select: text; }
 footer { display: flex; align-items: center; gap: 10px; padding: 14px 24px; border-top: 1px solid var(--line); }
-footer div { flex: 1; }
-footer code { margin-left: 14px; color: var(--dim); }
+footer div { flex: 1; min-width: 0; }
+footer strong { display: block; }
+#hint { color: var(--dim); font-size: 14px; user-select: text; }
+.go { white-space: nowrap; }
 
-@media (max-width: 880px) { #play { grid-template-columns: 220px 1fr; } }
+@media (max-width: 900px) { #play { grid-template-columns: 200px 1fr; } #modes button { padding: 16px; } }

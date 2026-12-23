@@ -1,32 +1,43 @@
 # EZGG Prac
 
-Local CS2 practice for Windows. It runs a CS2 server on your own PC with prefire routes, nade practice and bot deathmatch, and you join it from your normal game. Built with Rust and Tauri.
+Local CS2 practice for Windows: prefire routes, a lineup library and bot deathmatch, on a server that runs on your own PC. Built with Rust and Tauri.
+
+## Get it
+
+Open the latest green run under **Actions** and download **EZGG-Prac**. Or build it yourself with `build.cmd`, which needs [Rust](https://rustup.rs) and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ## Use it
 
-1. Run `build.cmd` (needs [Rust](https://rustup.rs)), or download `EZGG-Prac` from the latest run under Actions.
-2. Pick a folder with about 70 GB free and press **Install**.
-3. Pick a mode and map, press **Start server**, then **Join in CS2**. If Steam doesn't connect you, open the CS2 console and paste. The connect command is already copied.
+1. Pick a folder with about 70 GB free and press **Install**.
+2. Pick a mode and a map, then press **Play**. The server starts and CS2 connects by itself.
+3. Pick a team. From then on the app is a remote control: change the route, difficulty or lineup and it happens in game.
 
-If Windows Firewall asks about the server, you can press Cancel. Joining from the same PC still works.
+If CS2 doesn't connect, open its console and paste. The command is already copied. If Windows Firewall asks about the server, you can press Cancel.
+
+### Prefire
+
+Difficulty sets how fast bots react, from 500 ms on Easy to 50 ms on Nightmare. **Adaptive** starts at 300 ms, gets 15% faster after each deathless route and 20% slower when you keep dying. **More settings** has guns, headshots only, see-through walls, shifting bot positions, health, repeat and auto-skip.
+
+### Nades
+
+Stand on a spot, hold the nade, aim, and save it from the app or with `.savenade name` in chat. You can also paste a `getpos` line or a code a friend shared.
 
 ## How it stays off your game
 
-The mods go into a second CS2 install that only runs the server. The app refuses to install into a Steam library folder. The server runs in LAN mode with VAC off (`-insecure`), and that applies only to the practice server.
+The mods go into a second CS2 install that only runs the server, and the app refuses to install into a Steam library folder. The server runs in LAN mode with VAC off (`-insecure`), which applies only to the practice server. The app and server talk through files on your PC, with no open port for it.
 
 ## After a CS2 update
 
-Press **Update**. Big CS2 updates can break the mods until their authors release a fix, usually in the form of a new CounterStrikeSharp version. Saved nades are kept.
+Press **Update**. Big CS2 updates can break the mods until their authors release a fix. Saved lineups are kept.
 
-## Mods it downloads
+## What's inside
 
-Nothing here is bundled in this repo. The app downloads each one from its own release page.
+| Part | Where | License |
+|---|---|---|
+| EZGG Prefire, a fork of [Freefrag](https://github.com/largepelotas/Freefrag) and [OpenPrefirePrac](https://github.com/lengran/OpenPrefirePrac) | `mods/Prefire`, packed into the exe | MIT |
+| EZGG Bridge, the remote control | `mods/Bridge`, packed into the exe | |
+| [Metamod:Source](https://www.metamodsource.net) | downloaded on install | zlib/libpng |
+| [CounterStrikeSharp](https://github.com/roflmuffin/CounterStrikeSharp) | downloaded on install | GPL-3.0 with a plugin exception |
+| [MatchZy](https://github.com/shobhit-pathak/MatchZy) | downloaded on install | MIT |
 
-| Mod | License |
-|---|---|
-| [Metamod:Source](https://www.metamodsource.net) | zlib/libpng |
-| [CounterStrikeSharp](https://github.com/roflmuffin/CounterStrikeSharp) | GPL-3.0 with a plugin exception |
-| [MatchZy](https://github.com/shobhit-pathak/MatchZy) | MIT |
-| [OpenPrefirePrac](https://github.com/lengran/OpenPrefirePrac) | MIT |
-
-Not affiliated with Valve or Refrag.
+Not affiliated with Valve, Refrag, Yprac or CS2.APP.

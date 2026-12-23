@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod lineups;
 mod mods;
 
 use mods::*;
@@ -96,21 +97,22 @@ struct Info {
     installed: bool,
     installing: bool,
     versions: std::collections::BTreeMap<String, String>,
-    maps: Vec<String>,
-    prefire_maps: Vec<String>,
+    maps: Vec<MapInfo>,
 }
 
 #[tauri::command(async)]
 fn info(st: State<App>) -> Info {
     let l = st.layout();
-    let (maps, prefire_maps) = maps(&l);
+    // A newer exe brings newer mods and routes; put them in place before listing maps.
+    if st.busy().is_ok() && l.game_installed() && l.mods_installed() {
+        let _ = install_bundle(&l, false);
+    }
     Info {
         settings: lock(&st.settings).clone(),
         installed: l.game_installed() && l.mods_installed(),
         installing: st.installing.load(SeqCst),
         versions: l.versions(),
-        maps,
-        prefire_maps,
+        maps: maps(&l),
     }
 }
 
@@ -220,6 +222,12 @@ fn install_all(st: &App, l: &Layout, repair: bool, say: &dyn Fn(&str, Option<f64
     let mut have = l.versions();
     for m in MODS {
         stopped()?;
+        if let Source::Bundled = m.source {
+            say("Adding the practice mods", None);
+            install_bundle(l, repair)?;
+            have = l.versions();
+            continue;
+        }
         say(&format!("Checking {}", m.key), None);
         let a = latest(m)?;
         if !repair && have.get(m.key) == Some(&a.version) {
@@ -239,8 +247,7 @@ fn install_all(st: &App, l: &Layout, repair: bool, say: &dyn Fn(&str, Option<f64
         unzip(&z, &l.csgo().join(m.into))?;
         let _ = fs::remove_file(&z);
         have.insert(m.key.into(), a.version);
-        fs::write(l.versions_file(), serde_json::to_string_pretty(&have).unwrap_or_default())
-            .map_err(err("Could not record mod versions"))?;
+        write_versions(l, &have)?;
     }
     ensure_gameinfo(l)
 }
@@ -292,6 +299,7 @@ fn start(app: AppHandle, st: State<App>, options: Options) -> Res<()> {
     if !l.game_installed() {
         return Err("The server isn't fully installed. Run Update.".into());
     }
+    install_bundle(&l, false)?;
     prepare(&l, &options)?;
     {
         let mut s = lock(&st.settings);
@@ -338,6 +346,12 @@ fn answers(port: u16) -> bool {
 }
 
 fn plugin_loaded(l: &Layout, s: &Server) -> bool {
+    // The name each mod reports in the log
+    let want = match s.plugin {
+        Some("OpenPrefirePrac") => "EZGG Prefire",
+        Some(p) => p,
+        None => return true,
+    };
     css_logs(l).into_iter().any(|(p, _)| {
         let from = s.log_start.get(&p).copied().unwrap_or(0);
         let read = || -> std::io::Result<String> {
@@ -347,7 +361,7 @@ fn plugin_loaded(l: &Layout, s: &Server) -> bool {
             f.take(4 << 20).read_to_end(&mut b)?;
             Ok(String::from_utf8_lossy(&b).into_owned())
         };
-        read().is_ok_and(|t| t.contains("Finished loading plugin"))
+        read().is_ok_and(|t| t.lines().any(|x| x.contains("Finished loading plugin") && x.contains(want)))
     })
 }
 
@@ -358,6 +372,7 @@ struct Status {
     state: &'static str,
     connect: String,
     mods_missing: bool,
+    live: Option<Live>,
 }
 
 #[tauri::command(async)]
@@ -373,12 +388,14 @@ fn status(st: State<App>) -> Status {
     }
     let up = s.started.elapsed();
     if !s.ready {
-        s.ready = answers(s.port) || up > Duration::from_secs(120);
+        s.ready = answers(s.port) || live(&l).is_some() || up > Duration::from_secs(120);
     }
+    let live = live(&l);
     Status {
         state: if s.ready { "ready" } else { "starting" },
         connect: format!("connect 127.0.0.1:{}", s.port),
-        mods_missing: s.ready && up > Duration::from_secs(30) && s.plugin.is_some() && !plugin_loaded(&l, s),
+        mods_missing: s.ready && up > Duration::from_secs(40) && (live.is_none() || !plugin_loaded(&l, s)),
+        live,
     }
 }
 
@@ -386,6 +403,56 @@ fn status(st: State<App>) -> Status {
 fn join(st: State<App>) -> Res<()> {
     let port = lock(&st.server).as_ref().map(|s| s.port).ok_or("Start the server first.")?;
     open::that(format!("steam://connect/127.0.0.1:{port}")).map_err(err("Could not open Steam"))
+}
+
+/// Runs a practice command in your game. Only works while the server is up.
+#[tauri::command(async)]
+fn send_command(st: State<App>, line: String) -> Res<()> {
+    if lock(&st.server).is_none() {
+        return Err("Start the server first.".into());
+    }
+    send(&st.layout(), &line)
+}
+
+#[tauri::command(async)]
+fn save_options(app: AppHandle, st: State<App>, options: Options) -> Res<()> {
+    let mut s = lock(&st.settings);
+    s.options = options;
+    save(&app, &s)
+}
+
+#[tauri::command(async)]
+fn lineup_list(st: State<App>) -> Res<Vec<lineups::Lineup>> {
+    lineups::list(&st.layout())
+}
+
+#[tauri::command(async)]
+fn lineup_delete(st: State<App>, name: String) -> Res<()> {
+    lineups::delete(&st.layout(), &name)
+}
+
+#[tauri::command(async)]
+fn lineup_import(st: State<App>, spot: String, name: String, kind: String, map: String) -> Res<String> {
+    lineups::import(&st.layout(), &spot, &name, &kind, &map)
+}
+
+/// Saves where you are standing in game.
+#[tauri::command(async)]
+fn lineup_save(st: State<App>, name: String, map: String) -> Res<()> {
+    let l = st.layout();
+    let name = lineups::free_name(&l, &name, &map)?;
+    send_command(st, format!("css_savenade {name}"))
+}
+
+/// Fixed list, so the page can never open an arbitrary address.
+#[tauri::command(async)]
+fn open_site(which: String) -> Res<()> {
+    let url = match which.as_str() {
+        "cs2app" => "https://www.cs2.app/nade-directory",
+        "yprac" => "steam://url/CommunityFilePage/3070715607",
+        _ => return Err("Unknown link".into()),
+    };
+    open::that(url).map_err(err("Could not open it"))
 }
 
 #[tauri::command(async)]
@@ -405,7 +472,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            info, pick_folder, install, cancel_install, start, stop, status, join, open_folder
+            info, pick_folder, install, cancel_install, start, stop, status, join, open_folder,
+            send_command, save_options, lineup_list, lineup_delete, lineup_import, lineup_save, open_site
         ])
         .build(tauri::generate_context!())
         .expect("could not start EZGG Prac")

@@ -44,6 +44,9 @@ impl Layout {
     pub fn plugins(&self) -> PathBuf {
         self.css().join("plugins")
     }
+    pub fn bridge(&self) -> PathBuf {
+        self.plugins().join("EZGGBridge")
+    }
     pub fn downloads(&self) -> PathBuf {
         self.root.join("downloads")
     }
@@ -97,6 +100,8 @@ pub fn check_install_dir(dir: &Path) -> Res<()> {
 // ---------------------------------------------------------------- releases
 
 pub enum Source {
+    /// Built from mods/ and packed into this exe.
+    Bundled,
     Metamod,
     GitHub(&'static str),
 }
@@ -108,6 +113,36 @@ pub struct Mod {
     pub wants: fn(&str) -> bool,
     /// Where the archive's root goes, relative to game/csgo.
     pub into: &'static str,
+}
+
+/// Empty when the exe was built without `mods/` being built first.
+static BUNDLE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/mods.zip"));
+
+pub fn bundle_version() -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(BUNDLE).iter().take(6).map(|b| format!("{b:02x}")).collect()
+}
+
+/// Puts our own mods in place when this exe carries different ones than the
+/// server has. Quick and offline, so it runs before every start.
+pub fn install_bundle(l: &Layout, force: bool) -> Res<()> {
+    if BUNDLE.is_empty() {
+        return Err("This copy of EZGG Prac was built without its mods. Use build.cmd or the exe from GitHub Actions.".into());
+    }
+    let mut have = l.versions();
+    let v = bundle_version();
+    if !force && have.get("EZGG mods") == Some(&v) {
+        return Ok(());
+    }
+    enable_all(l)?;
+    unzip_from(io::Cursor::new(BUNDLE), "the practice mods", &l.csgo())?;
+    have.insert("EZGG mods".into(), v);
+    write_versions(l, &have)
+}
+
+pub fn write_versions(l: &Layout, v: &BTreeMap<String, String>) -> Res<()> {
+    fs::write(l.versions_file(), serde_json::to_string_pretty(v).unwrap_or_default())
+        .map_err(err("Could not record mod versions"))
 }
 
 pub const MODS: &[Mod] = &[
@@ -130,10 +165,10 @@ pub const MODS: &[Mod] = &[
         into: "",
     },
     Mod {
-        key: "OpenPrefirePrac",
-        source: Source::GitHub("lengran/OpenPrefirePrac"),
-        wants: |n| n.starts_with("OpenPrefirePrac") && n.ends_with(".zip"),
-        into: "addons/counterstrikesharp/plugins",
+        key: "EZGG mods",
+        source: Source::Bundled,
+        wants: |_| false,
+        into: "",
     },
 ];
 
@@ -224,6 +259,7 @@ pub fn latest(m: &Mod) -> Res<Asset> {
             .map_err(err(&what))
     };
     let found = match m.source {
+        Source::Bundled => None,
         Source::Metamod => pick_metamod(
             &get("https://www.metamodsource.net/downloads.php?branch=dev")?,
             m.wants,
@@ -302,9 +338,13 @@ fn is_user_file(rel: &Path) -> bool {
 }
 
 pub fn unzip(archive: &Path, dest: &Path) -> Res<()> {
-    let what = format!("Could not unpack {}", archive.display());
-    let file = fs::File::open(archive).map_err(err(&what))?;
-    let mut z = zip::ZipArchive::new(file).map_err(err(&what))?;
+    let name = archive.display().to_string();
+    unzip_from(fs::File::open(archive).map_err(err(&format!("Could not open {name}")))?, &name, dest)
+}
+
+fn unzip_from(src: impl Read + io::Seek, name: &str, dest: &Path) -> Res<()> {
+    let what = format!("Could not unpack {name}");
+    let mut z = zip::ZipArchive::new(src).map_err(err(&what))?;
     for i in 0..z.len() {
         let mut f = z.by_index(i).map_err(err(&what))?;
         // enclosed_name refuses paths that climb out of the destination
@@ -383,10 +423,21 @@ pub enum Mode {
 pub struct Options {
     pub mode: Mode,
     pub map: String,
-    pub prefire_heal: u8,
-    pub prefire_full: bool,
-    pub prefire_weapon: u8,
-    pub prefire_hard_bots: bool,
+    /// Route to start on joining; empty opens the in-game menu instead.
+    pub route: String,
+    pub reaction: u16,
+    pub adaptive: bool,
+    pub gun: String,
+    pub bot_weapon: u8,
+    pub bot_health: u16,
+    pub heal: u8,
+    pub full: bool,
+    pub headshot: bool,
+    pub xray: bool,
+    pub jitter: u8,
+    pub repeat: i16,
+    pub auto_skip: u8,
+    pub simple_bots: bool,
     pub dm_bots: u8,
     pub dm_skill: u8,
     pub dm_headshot: bool,
@@ -398,10 +449,20 @@ impl Default for Options {
         Self {
             mode: Mode::Prefire,
             map: "de_mirage".into(),
-            prefire_heal: 3,
-            prefire_full: false,
-            prefire_weapon: 2,
-            prefire_hard_bots: true,
+            route: String::new(),
+            reaction: 300,
+            adaptive: false,
+            gun: "ak".into(),
+            bot_weapon: 2,
+            bot_health: 100,
+            heal: 3,
+            full: false,
+            headshot: false,
+            xray: false,
+            jitter: 0,
+            repeat: 0,
+            auto_skip: 0,
+            simple_bots: false,
             dm_bots: 10,
             dm_skill: 2,
             dm_headshot: false,
@@ -479,6 +540,7 @@ matchzy_autostart_mode 2
 matchzy_everyone_is_admin true
 matchzy_demo_recording_enabled false
 matchzy_kick_when_no_match_loaded false
+matchzy_save_nades_as_global_enabled true
 ";
 
 pub fn prepare(l: &Layout, o: &Options) -> Res<()> {
@@ -496,10 +558,19 @@ pub fn prepare(l: &Layout, o: &Options) -> Res<()> {
         Mode::Prefire => (
             l.plugins().join("OpenPrefirePrac").join("default_cfg.json"),
             serde_json::json!({
-                "Difficulty": o.prefire_heal.min(5),
-                "TrainingMode": o.prefire_full as u8,
-                "BotWeapon": o.prefire_weapon.min(4),
-                "BotAimLock": if o.prefire_hard_bots { 2 } else { 0 },
+                "Difficulty": o.heal.min(5),
+                "TrainingMode": o.full as u8,
+                "BotWeapon": o.bot_weapon.min(7),
+                "PlayerGun": o.gun,
+                "Jitter": o.jitter.min(64),
+                "HeadshotOnly": o.headshot as u8,
+                "Xray": o.xray as u8,
+                "Repeat": o.repeat.max(-1),
+                "AutoSkip": o.auto_skip,
+                "ReactionMs": o.reaction.clamp(50, 1000),
+                "Adaptive": o.adaptive as u8,
+                "BotHealth": o.bot_health.clamp(1, 1000),
+                "BotAimLock": if o.simple_bots { 0 } else { 2 },
                 "EquipPlayer": 1
             })
             .to_string(),
@@ -514,7 +585,55 @@ pub fn prepare(l: &Layout, o: &Options) -> Res<()> {
         ),
     };
     make_parent(&path)?;
-    fs::write(path, text).map_err(err("Could not write settings"))
+    fs::write(path, text).map_err(err("Could not write settings"))?;
+    if o.mode == Mode::Nades {
+        crate::lineups::merge_owners(l)?;
+    }
+    let bridge = l.bridge();
+    fs::create_dir_all(bridge.join("inbox")).map_err(err("Could not write settings"))?;
+    let _ = fs::remove_file(bridge.join("state.json"));
+    fs::write(bridge.join("welcome.txt"), welcome(o)).map_err(err("Could not write settings"))
+}
+
+fn welcome(o: &Options) -> String {
+    match o.mode {
+        Mode::Prefire if valid_map(&o.route) => format!("css_freefrag prac {}\n", o.route),
+        Mode::Prefire => "css_freefrag\n".into(),
+        _ => String::new(),
+    }
+}
+
+/// Must match `Allowed` in mods/Bridge/EZGGBridge.cs.
+const ALLOWED: [&str; 10] = [
+    "css_freefrag", "css_loadnade", "css_savenade", "css_rethrow", "css_last",
+    "css_ff", "css_clear", "css_noflash", "css_bot", "css_nobots",
+];
+
+/// Hands a practice command to the server as if you had typed it in chat.
+pub fn send(l: &Layout, line: &str) -> Res<()> {
+    let ok = line.split(' ').next().is_some_and(|c| ALLOWED.contains(&c))
+        && line.chars().all(|c| c.is_alphanumeric() || " -_.+()".contains(c));
+    if !ok {
+        return Err("That command can't be sent.".into());
+    }
+    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_micros();
+    let inbox = l.bridge().join("inbox");
+    // Written under another name first, so the server never reads half a file.
+    let (tmp, done) = (inbox.join(format!("{n}.tmp")), inbox.join(format!("{n}.txt")));
+    fs::write(&tmp, line).and_then(|_| fs::rename(&tmp, &done)).map_err(err("Could not reach the server"))
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Live {
+    pub map: String,
+    pub player: Option<String>,
+    pub playing: bool,
+}
+
+/// None until our mod has loaded in this session.
+pub fn live(l: &Layout) -> Option<Live> {
+    serde_json::from_str(&fs::read_to_string(l.bridge().join("state.json")).ok()?).ok()
 }
 
 pub fn server_args(o: &Options, port: u16) -> Vec<String> {
@@ -541,17 +660,43 @@ fn names(d: PathBuf) -> Vec<String> {
     v
 }
 
-/// (every bomb map the server has, the ones with prefire routes)
-pub fn maps(l: &Layout) -> (Vec<String>, Vec<String>) {
-    let all: Vec<String> = names(l.csgo().join("maps"))
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Route {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Serialize, Debug)]
+pub struct MapInfo {
+    pub id: String,
+    pub routes: Vec<Route>,
+}
+
+/// Every bomb map the server has, with its prefire routes.
+pub fn maps(l: &Layout) -> Vec<MapInfo> {
+    let live = l.plugins().join("OpenPrefirePrac");
+    let mod_dir = if live.exists() { live } else { l.plugins().join("disabled").join("OpenPrefirePrac") };
+    let labels: BTreeMap<String, String> = fs::read_to_string(mod_dir.join("lang").join("en.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str(s.trim_start_matches('\u{feff}')).ok())
+        .unwrap_or_default();
+    names(l.csgo().join("maps"))
         .into_iter()
         .filter_map(|n| n.strip_suffix(".vpk").map(String::from))
         .filter(|n| n.starts_with("de_") && !n.ends_with("_vanity") && !n.ends_with("_preview"))
-        .collect();
-    let mut routes = names(l.plugins().join("OpenPrefirePrac").join("maps"));
-    routes.extend(names(l.plugins().join("disabled").join("OpenPrefirePrac").join("maps")));
-    routes.retain(|m| all.contains(m));
-    (all, routes)
+        .map(|id| MapInfo {
+            routes: names(mod_dir.join("maps").join(&id))
+                .iter()
+                .filter_map(|f| f.strip_suffix(".txt"))
+                .map(|r| Route {
+                    id: r.into(),
+                    // A misspelling in the original mod's text
+                    name: labels.get(&format!("map.{id}.{r}")).map_or_else(|| r.replace('_', " "), |n| n.replace("Attach ", "Attack ")),
+                })
+                .collect(),
+            id,
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -644,8 +789,38 @@ mod tests {
         assert!(cfg.contains("bot_quota 10\n"));
         enable_all(&l).unwrap();
         assert_eq!(live(), [true, true]);
+        assert_eq!(fs::read_to_string(l.bridge().join("welcome.txt")).unwrap(), "");
         o.map = "de_x; quit".into();
         assert!(prepare(&l, &o).is_err());
+    }
+
+    #[test]
+    fn commands_and_welcome() {
+        let l = Layout::new(tmp("send"));
+        fs::create_dir_all(l.bridge().join("inbox")).unwrap();
+        send(&l, "css_loadnade Window-from-mid").unwrap();
+        for bad in ["quit", "css_freefrag; quit", "css_loadnade \"x", "css_ff\nquit", ""] {
+            assert!(send(&l, bad).is_err(), "{bad}");
+        }
+        assert_eq!(names(l.bridge().join("inbox")).len(), 1);
+        let mut o = Options { route: "a_ramp".into(), ..Default::default() };
+        assert_eq!(welcome(&o), "css_freefrag prac a_ramp\n");
+        o.route = "x; quit".into();
+        assert_eq!(welcome(&o), "css_freefrag\n");
+    }
+
+    #[test]
+    fn map_and_route_names() {
+        let l = Layout::new(tmp("maps"));
+        let m = l.plugins().join("disabled/OpenPrefirePrac");
+        for f in ["de_mirage.vpk", "de_mirage_vanity.vpk", "cs_office.vpk", "de_cache.vpk"] {
+            put(l.csgo().join("maps").join(f), "");
+        }
+        put(m.join("maps/de_mirage/a_ramp.txt"), "");
+        put(m.join("lang/en.json"), r#"{"map.de_mirage.a_ramp":"Attach A site"}"#);
+        let got = maps(&l);
+        assert_eq!(got.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["de_cache", "de_mirage"]);
+        assert_eq!(got[1].routes, [Route { id: "a_ramp".into(), name: "Attack A site".into() }]);
     }
 
     #[test]
@@ -659,7 +834,7 @@ mod tests {
     #[ignore]
     fn live_mod_downloads() {
         let l = Layout::new(tmp("live"));
-        for m in MODS {
+        for m in MODS.iter().filter(|m| !matches!(m.source, Source::Bundled)) {
             let a = latest(m).unwrap();
             println!("{} {} {}", m.key, a.version, a.name);
             let z = l.downloads().join(&a.name);
@@ -667,6 +842,9 @@ mod tests {
             unzip(&z, &l.csgo().join(m.into)).unwrap();
         }
         assert!(l.csgo().join("addons/metamod/bin").is_dir());
+        fs::create_dir_all(&l.root).unwrap();
+        install_bundle(&l, true).unwrap();
+        assert!(l.bridge().join("EZGGBridge.dll").is_file());
         assert!(l.css().join("bin/win64/counterstrikesharp.dll").is_file());
         for p in SWITCHED {
             assert!(l.plugins().join(p).join(format!("{p}.dll")).is_file(), "missing {p}");
