@@ -54,6 +54,7 @@ public class OpenPrefirePrac : BasePlugin
 
     private int _reactionMs = BotReaction.Fastest;                  // EZGG Prac: shared by all bots, the behavior tree is server-wide.
     private bool _adaptive;
+    private bool _harmless;
 
     private CommandDefinition ?_command;
 
@@ -94,6 +95,7 @@ public class OpenPrefirePrac : BasePlugin
         _defaultPlayerSettings.LoadDefaultSettings();
         _reactionMs = _defaultPlayerSettings.ReactionMs;
         _adaptive = _defaultPlayerSettings.Adaptive == 1;
+        _harmless = _defaultPlayerSettings.Harmless == 1;
 
         _screenMenu = new ScreenMenu(
             () => _defaultPlayerSettings?.MenuRows ?? 7,
@@ -1548,7 +1550,7 @@ public class OpenPrefirePrac : BasePlugin
 
     private void ApplyReaction()
     {
-        if (_defaultPlayerSettings!.BotAimLock != 2)
+        if (_defaultPlayerSettings!.BotAimLock != 2 && !_harmless)
             return;
 
         try
@@ -1560,7 +1562,7 @@ public class OpenPrefirePrac : BasePlugin
         {
             Console.WriteLine($"[OpenPrefirePrac] Could not set bot reaction time: {e.Message}");
         }
-        Server.ExecuteCommand($"mp_bot_ai_bt \"{BehaviorTreePath("hard_mode.kv3")}\"");
+        Server.ExecuteCommand($"mp_bot_ai_bt \"{BehaviorTreePath(_harmless ? "harmless.kv3" : "hard_mode.kv3")}\"");
         Server.ExecuteCommand("mp_bot_ai_bt_clear_cache");
     }
 
@@ -1805,10 +1807,7 @@ public class OpenPrefirePrac : BasePlugin
         // Server.ExecuteCommand("bot_kick all");
 
         // Set behavior tree for bots (many thanks to 5EPlay)
-        if (_defaultPlayerSettings!.BotAimLock == 2)
-        {
-            ApplyReaction();
-        }
+        ApplyReaction();
 
         // Kick unmanaged bots
         AddTimer(2f, () => {
@@ -2181,6 +2180,11 @@ public class OpenPrefirePrac : BasePlugin
                     case "adapt":
                         _adaptive = ToggleSetting.Parse(commandInfo.ArgByIndex(2), _adaptive) ?? _adaptive;
                         player.PrintToChat($" {ChatColors.Green}{ChatPrefix} {ChatColors.White} Adaptive difficulty is {ToggleSetting.DisplayName(_adaptive)}.");
+                        return;
+                    case "harmless":
+                        _harmless = ToggleSetting.Parse(commandInfo.ArgByIndex(2), _harmless) ?? _harmless;
+                        ApplyReaction();
+                        player.PrintToChat($" {ChatColors.Green}{ChatPrefix} {ChatColors.White} {(_harmless ? "Bots won't shoot back." : "Bots shoot back.")}");
                         return;
                     case "bothp":
                         if (int.TryParse(commandInfo.ArgByIndex(2), out var botHealth) && botHealth is >= 1 and <= 1000)

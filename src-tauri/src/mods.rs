@@ -410,6 +410,7 @@ pub struct Options {
     pub repeat: i16,
     pub auto_skip: u8,
     pub simple_bots: bool,
+    pub harmless: bool,
     pub cross_kills: u8,
     pub cross_at_once: u8,
     pub cross_pace: String,
@@ -442,6 +443,7 @@ impl Default for Options {
             repeat: 0,
             auto_skip: 0,
             simple_bots: false,
+            harmless: false,
             cross_kills: 8,
             cross_at_once: 1,
             cross_pace: "normal".into(),
@@ -556,6 +558,7 @@ pub fn prepare(l: &Layout, o: &Options) -> Res<()> {
                 "ReactionMs": o.reaction.clamp(50, 1000),
                 "Adaptive": o.adaptive as u8,
                 "BotHealth": o.bot_health.clamp(1, 1000),
+                "Harmless": o.harmless as u8,
                 "BotAimLock": if o.simple_bots { 0 } else { 2 },
                 "EquipPlayer": 1
             })
@@ -578,7 +581,8 @@ pub fn prepare(l: &Layout, o: &Options) -> Res<()> {
                 "BotWeapon": o.bot_weapon,
                 "BotHealth": o.bot_health,
                 "Heal": o.heal,
-                "SimpleBots": o.simple_bots
+                "SimpleBots": o.simple_bots,
+                "Harmless": o.harmless
             })
             .to_string(),
         ),

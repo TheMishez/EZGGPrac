@@ -26,6 +26,7 @@ public partial class Crossfire : BasePlugin
         public float SwingAt;
         public float? SeenAt;
         public int Tries;
+        public int Stuck;
     }
 
     private const float Leash = 260;
@@ -80,10 +81,7 @@ public partial class Crossfire : BasePlugin
         ApplyReaction();
 #if SMOKE
         AddTimer(4, () => { Server.ExecuteCommand("bot_join_team CT"); Server.ExecuteCommand("bot_quota 1"); });
-        AddTimer(12, Inventory);
-        AddTimer(40, Inventory);
-        AddTimer(60, () => { _settings.AtOnce = 2; _settings.Kills = 5; });
-        AddTimer(100, Inventory);
+        SmokePlan();
 #endif
     }
 
@@ -93,15 +91,23 @@ public partial class Crossfire : BasePlugin
     private void PrepareBehaviour()
     {
         foreach (var f in Directory.GetFiles(Path.Combine(ModuleDirectory, "resources", "bt"), "*.kv3"))
-            File.WriteAllText(f, File.ReadAllText(f).Replace("//OpenPrefirePrac//", "//EZGGCrossfire//"));
+            File.WriteAllText(f, File.ReadAllText(f).Replace("//OpenPrefirePrac//", "//EZGGCrossfire//")
+#if SMOKE
+                .Replace("\"HUMAN_PLAYERS\"", "\"PLAYERS\"\n team_filter = \"ENEMY\"")
+#endif
+            );
     }
 
     private void ApplyReaction()
     {
-        if (_settings.SimpleBots) return;
+        if (_settings.SimpleBots && !_settings.Harmless) return;
         try { File.WriteAllText(BtFile("bt_hard_config.kv3"), BotReaction.Rewrite(File.ReadAllText(BtFile("bt_hard_config.kv3")), _settings.ReactionMs)); }
         catch (IOException e) { Console.WriteLine($"[EZGG Crossfire] Could not set reaction time: {e.Message}"); }
-        Server.ExecuteCommand(@"mp_bot_ai_bt ""addons\counterstrikesharp\plugins\EZGGCrossfire\resources\bt\hard_mode.kv3""");
+        var tree = _settings.Harmless ? "harmless" : "peek_mode";
+#if SMOKE
+        if (_phase == "old") tree = "hard_mode";
+#endif
+        Server.ExecuteCommand($@"mp_bot_ai_bt ""addons\counterstrikesharp\plugins\EZGGCrossfire\resources\bt\{tree}.kv3""");
         Server.ExecuteCommand("mp_bot_ai_bt_clear_cache");
     }
 
@@ -237,7 +243,7 @@ public partial class Crossfire : BasePlugin
         if (free.Count > 1 && last != null) free.Remove(last);
         if (free.Count == 0) return;
         f.Peek = free[_rnd.Next(free.Count)];
-        f.Tries = 0;
+        f.Tries = f.Stuck = 0;
         Plan(f);
 
         var items = BotLoadout.ItemsFor(_settings.BotWeapon, _rnd);
@@ -319,6 +325,14 @@ public partial class Crossfire : BasePlugin
         along = Vector3.Normalize(along with { Z = 0 });
         var want = peek.Hide + along * motion.Position;
         var error = (want - feet) with { Z = 0 };
+        // The map caught the bot on something the search didn't see. Use another corner and forget this one.
+        f.Stuck = error.Length() > 30 ? f.Stuck + 1 : 0;
+        if (f.Stuck > 12)
+        {
+            if (_arena is { Peeks.Count: > 2 } arena && arena.Peeks.Remove(peek)) _library.Drop(peek);
+            Send(bot);
+            return;
+        }
         // Ahead-of-time speed plus a pull towards the line, which also makes up for ground friction.
         var velocity = along * motion.Velocity + error * 12;
         if (velocity.Length() is var length and > 290) velocity *= 290 / length;
@@ -326,7 +340,16 @@ public partial class Crossfire : BasePlugin
         pawn.AbsVelocity.Y = velocity.Y;
         if (jump) pawn.AbsVelocity.Z = 300;
 
-        if (pawn.Bot is { } brain) brain.IsCrouching = motion.Crouch;
+        if (pawn.Bot is { } brain)
+        {
+            brain.IsCrouching = motion.Crouch;
+            // Until it has seen the player the bot has nothing to look at, so it would run with its back to them.
+            // After that its own aim takes over, at the speed the difficulty allows.
+#if SMOKE
+            if (_phase != "old")
+#endif
+            if (f.SeenAt == null || _settings.Harmless) Face(pawn, brain, feet, eye);
+        }
         if (pawn.MovementServices is { } move) new CCSPlayer_MovementServices(move.Handle).DuckAmount = motion.Crouch ? 1 : 0;
 
 #if SMOKE
@@ -334,6 +357,17 @@ public partial class Crossfire : BasePlugin
 #endif
         if (f.SeenAt == null && motion.Position > 0 && _library.World.Block(eye, feet + (motion.Crouch ? new Vector3(0, 0, 45) : Head)) == null)
             f.SeenAt = Server.CurrentTime;
+    }
+
+    private static void Face(CCSPlayerPawn pawn, CCSBot brain, Vector3 feet, Vector3 target)
+    {
+        var from = feet + new Vector3(0, 0, pawn.ViewOffset.Z);
+        var yaw = ArenaFinder.YawTo(from, target);
+        var flat = Vector2.Distance(new(from.X, from.Y), new(target.X, target.Y));
+        var pitch = -MathF.Atan2(target.Z - from.Z, flat) * 180 / MathF.PI;
+        (brain.LookYaw, brain.LookPitch) = (yaw, pitch);
+        (pawn.EyeAngles.X, pawn.EyeAngles.Y) = (pitch, yaw);
+        (pawn.V_angle.X, pawn.V_angle.Y) = (pitch, yaw);
     }
 
     // ------------------------------------------------------------ events
@@ -505,6 +539,7 @@ public partial class Crossfire : BasePlugin
             return;
         }
         Say(player, reply);
+        if (name == "harmless") { ApplyReaction(); if (_playing) { Server.ExecuteCommand("bot_kick"); _score = new Score(); Restart(player); } }
         if (name == "range") { _library.Reshuffle(); _back = 0; NextSpot(player); }
         else if (name is "atonce" or "kills" && _playing) { _score = new Score(); Restart(player); }
     }

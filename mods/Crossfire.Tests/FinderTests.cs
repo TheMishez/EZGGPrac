@@ -3,7 +3,7 @@ using EZGGCrossfire;
 using Xunit;
 
 /// <summary>Flat ground with tall axis-aligned boxes on it.</summary>
-file sealed class Boxes(params (float x0, float y0, float x1, float y1)[] boxes) : IWorld
+internal sealed class Boxes(params (float x0, float y0, float x1, float y1)[] boxes) : IWorld
 {
     public float? Block(Vector3 a, Vector3 b) => Hit(a, b, 0);
 
@@ -111,6 +111,38 @@ public class FinderTests
         Assert.InRange(s.Value.Yaw, 0, 95);
         Assert.Null(ArenaFinder.Invent(new Boxes(), Vector3.Zero, new Random(1)));
     }
+}
+
+public class RouteTests
+{
+    // An L-shaped corridor: east along y 0..200, then north along x 1800..2000. A crate stands in the second half.
+    private static readonly Boxes Corridor = new((-60, -20, 2060, 0), (-60, 200, 1800, 220), (2000, -20, 2020, 2060), (1780, 200, 1800, 2060), (-60, -20, -40, 220), (1780, 2040, 2020, 2060), (1800, 1200, 1880, 1280));
+
+    [Fact]
+    public void WalksTheCorridorAndFindsCornersInOrder()
+    {
+        var start = new Vector3(50, 100, 0);
+        var path = RouteMaker.Path(Corridor, start, new(1900, 1900, 0));
+        Assert.NotNull(path);
+        Assert.True(path.Count * 48 < 4600, "wandered");
+        Assert.True(path.All(p => Corridor.Floor(p) != null), "went through a wall");
+        for (var i = 1; i < path.Count; i++) Assert.True(Vector3.Distance(path[i - 1], path[i]) < 75, "gap");
+
+        var floor = new List<Vector3>();
+        foreach (var _ in ArenaFinder.Explore(Corridor, [start], floor)) { }
+        var spots = RouteMaker.Spots(Corridor, path, floor, [new(1840, 1310, 0)], 12);
+        Assert.InRange(spots.Count, 3, 12);
+        for (var i = 1; i < spots.Count; i++) Assert.True(spots[i].At >= spots[i - 1].At);
+        foreach (var s in spots)
+        {
+            Assert.True(ArenaFinder.SeesWell(Corridor, path[s.At] + new Vector3(0, 0, 64), s.Feet), "not visible where it should be");
+            for (var i = 0; i < s.At; i++) Assert.False(Vector3.Distance(path[i], s.Feet) < 1700 && ArenaFinder.SeesWell(Corridor, path[i] + new Vector3(0, 0, 64), s.Feet));
+        }
+        Assert.True(spots.Any(s => s.Feet.Y > 900), "nothing around the corner");
+    }
+
+    [Fact]
+    public void NoWayThroughIsReported() => Assert.Null(RouteMaker.Path(Corridor, new(50, 100, 0), new(5000, 5000, 0)));
 }
 
 public class MotionTests

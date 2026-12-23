@@ -20,6 +20,7 @@ public sealed class Settings
     public int BotHealth { get; set; } = 100;
     public int Heal { get; set; } = 3;
     public bool SimpleBots { get; set; }
+    public bool Harmless { get; set; }
 
     public static readonly string[] Paces = ["slow", "normal", "fast"];
     public static readonly string[] Styles = ["mix", "swing", "wide", "jiggle", "jump", "crouch"];
@@ -73,10 +74,10 @@ public sealed class Settings
         "crouch" => EZGGCrossfire.Style.Crouch,
         _ => r.Next(100) switch
         {
-            < 40 => EZGGCrossfire.Style.Swing,
-            < 65 => EZGGCrossfire.Style.Wide,
-            < 85 => EZGGCrossfire.Style.Jiggle,
-            < 94 => EZGGCrossfire.Style.Crouch,
+            < 46 => EZGGCrossfire.Style.Swing,
+            < 74 => EZGGCrossfire.Style.Wide,
+            < 91 => EZGGCrossfire.Style.Jiggle,
+            < 97 => EZGGCrossfire.Style.Crouch,
             _ => EZGGCrossfire.Style.Jump,
         },
     };
@@ -97,6 +98,7 @@ public sealed class Settings
             case "skip" when value == "off" || number is >= 1 and <= 20: SkipAfter = number ?? 0; return SkipAfter == 0 ? "Never skipping spots." : $"Skipping a spot after {n} deaths.";
             case "adapt" when toggle != null: Adaptive = toggle.Value; return $"Adaptive difficulty is {value}.";
             case "hs" when toggle != null: HeadshotOnly = toggle.Value; return $"Headshots only: {value}.";
+            case "harmless" when toggle != null: Harmless = toggle.Value; return Harmless ? "Bots won't shoot back." : "Bots shoot back.";
             case "bothp" when number is >= 1 and <= 1000: BotHealth = n; return $"Bots have {n} HP.";
             case "heal" when number is >= 0 and <= 5: Heal = n; return "Healing changed.";
             default: return null;
