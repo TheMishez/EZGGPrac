@@ -19,7 +19,7 @@ public partial class Crossfire
         foreach (var name in new[] { "mp_bot_ai_bt", "bot_quota", "mp_limitteams", "mp_warmup_pausetimer", "mp_respawn_immunitytime", "custom_bot_difficulty" })
         {
             var c = CounterStrikeSharp.API.Modules.Cvars.ConVar.Find(name);
-            object? value = c == null ? "missing" : c.Type == CounterStrikeSharp.API.Modules.Cvars.ConVarType.Int32 ? c.GetPrimitiveValue<int>() : c.Type == CounterStrikeSharp.API.Modules.Cvars.ConVarType.String ? c.StringValue : c.Type;
+            object? value = c == null ? "missing" : name == "mp_bot_ai_bt" ? c.StringValue : name.StartsWith("mp_warmup") ? c.GetPrimitiveValue<bool>() : name.EndsWith("time") ? c.GetPrimitiveValue<float>() : c.GetPrimitiveValue<int>();
             Note($"{name} = {value}");
         }
         foreach (var p in Utilities.GetPlayers())
