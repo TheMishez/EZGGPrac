@@ -29,6 +29,8 @@ public class DefaultConfig
 
     public int BotHealth { get; set; } = 100;
 
+    public int Harmless { get; set; } = 0;
+
     /*
      * 0 = chat menus.
      * 1 = screen menus drawn by this plugin in the centre of the screen (W/S/A/D/Tab, or bound keys).
@@ -126,6 +128,7 @@ public class DefaultConfig
                 AutoSkip = Math.Max(0, jsonConfig.AutoSkip);
                 ReactionMs = BotReaction.Clamp(jsonConfig.ReactionMs);
                 Adaptive = jsonConfig.Adaptive == 1 ? 1 : 0;
+                Harmless = jsonConfig.Harmless == 1 ? 1 : 0;
                 BotHealth = Math.Clamp(jsonConfig.BotHealth, 1, 1000);
 
                 if (jsonConfig.MenuType > -1 && jsonConfig.MenuType < 2)

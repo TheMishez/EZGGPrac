@@ -22,6 +22,7 @@ const MODES = {
 };
 
 const LEVELS = [
+  ['harmless', 'Harmless', 300, 'Bots look at you but never shoot, so you can practice in peace'],
   ['easy', 'Easy', 500, 'Bots take half a second to react'],
   ['normal', 'Normal', 300, 'Bots react about like a decent player'],
   ['hard', 'Hard', 180, 'Bots react like a very fast player'],
@@ -49,7 +50,8 @@ let lineups = [];
 let filter = { kind: '', text: '' };
 let openMore = false;
 
-const mapName = (m) => { const n = m.replace(/^de_/, '').replace(/_/g, ' '); return n[0].toUpperCase() + n.slice(1); };
+const RENAMED = { de_cbble: 'Cobblestone' };
+const mapName = (m) => { if (RENAMED[m]) return RENAMED[m]; const n = m.replace(/^de_/, '').replace(/_/g, ' '); return n[0].toUpperCase() + n.slice(1); };
 const maps = () => info.maps.filter((m) => opts.mode !== 'prefire' || m.routes.length);
 const running = () => status.state === 'starting' || status.state === 'ready';
 const sameSession = () => session && session.mode === opts.mode && session.map === opts.map;
@@ -86,19 +88,20 @@ const mapPicker = () => [el('h2', {}, 'Map'), choices('Map', maps().map((m) => [
 
 // ------------------------------------------------------------ prefire
 
-const levelNow = () => (opts.adaptive ? 'adaptive' : LEVELS.find((l) => l[2] === opts.reaction)?.[0]);
+const levelNow = () => (opts.harmless ? 'harmless' : opts.adaptive ? 'adaptive' : LEVELS.find((l) => l[2] === opts.reaction && l[0] !== 'harmless')?.[0]);
 
 function setLevel(id) {
   const ms = LEVELS.find((l) => l[0] === id)[2];
+  opts.harmless = id === 'harmless';
   opts.adaptive = id === 'adaptive';
   opts.reaction = ms ?? 300;
-  if (live()) { send(`${CMD[opts.mode]} adapt ${onOff(opts.adaptive)}`); send(`${CMD[opts.mode]} react ${opts.reaction}`); }
+  if (live()) { send(`${CMD[opts.mode]} harmless ${onOff(opts.harmless)}`); send(`${CMD[opts.mode]} adapt ${onOff(opts.adaptive)}`); send(`${CMD[opts.mode]} react ${opts.reaction}`); }
 }
 
 const difficulty = () => [
   el('h2', {}, 'Difficulty'),
   choices('Difficulty', LEVELS.map(([id, name]) => [id, name]), levelNow(), setLevel, 'segments'),
-  el('p', { class: 'small' }, opts.simpleBots ? 'Standard CS2 bots are on, so this has no effect.' : LEVELS.find((l) => l[0] === levelNow())?.[3] || ''),
+  el('p', { class: 'small' }, opts.simpleBots && !opts.harmless ? 'Standard CS2 bots are on, so this has no effect.' : LEVELS.find((l) => l[0] === levelNow())?.[3] || ''),
 ];
 
 const moreSettings = (...rows) => {
