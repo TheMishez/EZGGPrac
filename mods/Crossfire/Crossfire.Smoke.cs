@@ -17,10 +17,18 @@ public partial class Crossfire
     private void Inventory()
     {
         foreach (var name in new[] { "mp_bot_ai_bt", "bot_quota", "mp_limitteams", "mp_warmup_pausetimer", "mp_respawn_immunitytime", "custom_bot_difficulty" })
-            Note($"{name} = {CounterStrikeSharp.API.Modules.Cvars.ConVar.Find(name) switch { null => "missing", var c when c.Type == CounterStrikeSharp.API.Modules.Cvars.ConVarType.String => c.StringValue, var c => string.Join(" ", c.Name) + (c.Type == CounterStrikeSharp.API.Modules.Cvars.ConVarType.Int32 ? " " + c.GetPrimitiveValue<int>() : "") }}");
+        {
+            var c = CounterStrikeSharp.API.Modules.Cvars.ConVar.Find(name);
+            object? value = c == null ? "missing" : c.Type == CounterStrikeSharp.API.Modules.Cvars.ConVarType.Int32 ? c.GetPrimitiveValue<int>() : c.Type == CounterStrikeSharp.API.Modules.Cvars.ConVarType.String ? c.StringValue : c.Type;
+            Note($"{name} = {value}");
+        }
         foreach (var p in Utilities.GetPlayers())
-            Note($"slot {p.Slot} bot {p.IsBot} team {p.TeamNum} alive {p.PawnIsAlive} at {(Alive(p) ? Feet(p) : null)} gun {p.PlayerPawn.Value?.WeaponServices?.ActiveWeapon.Value?.DesignerName}");
-        Note($"playing {_playing}, spots {_library.Arenas.Count}, arena {_arena?.Hold}, fighters {string.Join(", ", _fighters.Values.Select(f => $"{f.Slot}:{f.Peek?.Hide}"))}");
+        {
+            var at = Alive(p) ? Feet(p).ToString() : "nowhere";
+            Note($"slot {p.Slot} bot {p.IsBot} team {p.TeamNum} alive {p.PawnIsAlive} at {at} gun {p.PlayerPawn.Value?.WeaponServices?.ActiveWeapon.Value?.DesignerName}");
+        }
+        var fighters = string.Join(", ", _fighters.Values.Select(f => f.Slot + " at " + f.Peek?.Hide));
+        Note($"playing {_playing}, spots {_library.Arenas.Count}, arena {_arena?.Hold}, fighters {fighters}");
     }
 
     private void Watch(Fighter f, CCSPlayerController bot, Vector3 along, Vector3 feet)
