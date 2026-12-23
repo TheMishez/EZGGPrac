@@ -27,7 +27,7 @@ jobs:
         run: |
           curl -fsSL --retry 3 -o dd.zip https://github.com/SteamRE/DepotDownloader/releases/download/DepotDownloader_3.4.0/DepotDownloader-linux-x64.zip
           unzip -q dd.zip -d dd && chmod +x dd/DepotDownloader
-          echo 'regex:^(?!game[/\\]csgo[/\\]maps[/\\](?!de_mirage|prefabs|graphics_settings)).*$' > files.txt
+          echo 'regex:^(?!game[/\\]csgo[/\\]maps[/\\](?!de_mirage\.|de_cache\.|de_cbble\.|prefabs|graphics_settings)).*$' > files.txt
           ./dd/DepotDownloader -app 730 -os linux -osarch 64 -dir "$HOME/cs2" -filelist files.txt -max-downloads 16 2>&1 | awk 'NR%2000==0 || /rror|epot|otal/' | tail -40
           du -sh "$HOME/cs2"; df -h /
           sudo apt-get install -y -q lib32gcc-s1 >/dev/null
@@ -41,22 +41,23 @@ jobs:
           u=$(curl -fsSL -H "Authorization: Bearer ${{ github.token }}" https://api.github.com/repos/roflmuffin/CounterStrikeSharp/releases/latest | jq -r '.assets[]|select(.name|startswith("counterstrikesharp-with-runtime-linux")).browser_download_url')
           curl -fsSL -o css.zip "$u" && unzip -qo css.zip -d "$G"
           sed -i '/Game_LowViolence/a\\t\t\tGame\tcsgo/addons/metamod' "$G/gameinfo.gi"; grep -n -A2 LowViolence "$G/gameinfo.gi"
-      - name: Run it three ways
+      - name: Run the maps
         run: |
           set +e
-          G="$HOME/cs2/game/csgo"; P="$G/addons/counterstrikesharp/plugins"
+          G="$HOME/cs2/game/csgo"; P="$G/addons/counterstrikesharp/plugins"; X="$P/EZGGCrossfire"
           export LD_LIBRARY_PATH="$HOME/cs2/game/bin/linuxsteamrt64"
-          chmod +x "$LD_LIBRARY_PATH/cs2"
+          chmod +x "$LD_LIBRARY_PATH/cs2"; ls -la "$G"/maps/de_*.vpk
+          cp -r out/EZGGBridge out/EZGGCrossfire "$P/"; mkdir -p "$X/retake"
+          for m in de_cache de_cbble de_mirage; do curl -fsSL -o "$X/retake/$m.txt" "https://raw.githubusercontent.com/SteamDatabase/GameTracking-CS2/master/game/csgo/pak01_dir/maps/${m}_retake.txt"; done
           try() {
-            echo "=================== $1"
-            rm -f "$G/console.log"
-            (cd "$LD_LIBRARY_PATH"; (sleep "$2"; echo status; sleep 2; echo quit) | timeout $(($2+40)) ./cs2 -dedicated -console -insecure -condebug -port 27015 -maxplayers_override 64 +sv_lan 1 +sv_hibernate_when_empty 0 +game_alias competitive +map de_mirage > /tmp/out.txt 2>&1; echo "exit $?")
-            echo "--- console"; tail -40 /tmp/out.txt
-            echo "--- ours"; grep -aiE "ezgg|smoke\]|exception|^ +at |cheat|unknown command|mp_bot_ai|kv3|behavior" /tmp/out.txt $(find "$G" -maxdepth 2 -name console.log) | cut -c1-300 | awk '!s[$0]++' | head -120
+            echo "=================== $1"; rm -f "$X/data/smoke.txt"
+            (cd "$LD_LIBRARY_PATH"; (sleep "$2"; echo quit) | timeout $(($2+40)) ./cs2 -dedicated -console -insecure -port 27015 -maxplayers_override 64 +sv_lan 1 +sv_hibernate_when_empty 0 +game_alias competitive +map $1 > /tmp/out.txt 2>&1)
+            cat "$X/data/smoke.txt"; grep -aiE "exception|behavior tree|kv3" /tmp/out.txt | head -20
           }
-          cp -r out/EZGGBridge out/EZGGCrossfire "$P/"; try "crossfire" 170
-          cat "$P/EZGGCrossfire/data/smoke.txt"
-          cat "$G"/addons/counterstrikesharp/logs/log-all* | grep -v "Admin" | tail -60; cat "$P/EZGGBridge/state.json"; cp -r "$P/EZGGCrossfire/data" data || true
+          try de_mirage 200; try de_cache 110; try de_cbble 110
+          grep -hE "EROR|xception" -A6 "$G"/addons/counterstrikesharp/logs/log-all* | head -60
+          for f in $(find "$X/data/routes" -name "*.txt" | sort); do echo "FILE ${f##*routes/}"; cat "$f"; done
+          cp -r "$X/data" data
       - name: What it found
         if: always()
         run: |
