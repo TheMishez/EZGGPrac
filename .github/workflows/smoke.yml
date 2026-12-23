@@ -1,0 +1,65 @@
+name: Real server check
+# Runs the mods on a real CS2 dedicated server and lets Crossfire search a map.
+on:
+  push:
+    branches: [smoke]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /usr/share/miniconda
+          df -h / /mnt
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0'
+      - name: Download CS2 with one map
+        run: |
+          curl -fsSL --retry 3 -o dd.zip https://github.com/SteamRE/DepotDownloader/releases/download/DepotDownloader_3.4.0/DepotDownloader-linux-x64.zip
+          unzip -q dd.zip -d dd && chmod +x dd/DepotDownloader
+          echo 'regex:^(?!game[/\\]csgo[/\\]maps[/\\](?!de_mirage|prefabs|graphics_settings)).*$' > files.txt
+          ./dd/DepotDownloader -app 730 -os linux -osarch 64 -dir "$HOME/cs2" -filelist files.txt -max-downloads 16 2>&1 | awk 'NR%2000==0 || /rror|epot|otal/' | tail -40
+          du -sh "$HOME/cs2"; df -h /
+          sudo apt-get install -y -q lib32gcc-s1 >/dev/null
+          mkdir -p steamcmd "$HOME/.steam/sdk64" && curl -fsSL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar xz -C steamcmd
+          ./steamcmd/steamcmd.sh +quit >/dev/null 2>&1 || ./steamcmd/steamcmd.sh +quit | tail -3 || true
+          cp steamcmd/linux64/steamclient.so "$HOME/.steam/sdk64/"
+      - name: Add the mods
+        run: |
+          G="$HOME/cs2/game/csgo"
+          curl -fsSL "$(curl -fsSL 'https://www.metamodsource.net/downloads.php?branch=dev' | grep -oE 'https://[^"'"'"']*mmsource-[^"'"'"']*-linux.tar.gz' | head -1)" | tar xz -C "$G"
+          u=$(curl -fsSL -H "Authorization: Bearer ${{ github.token }}" https://api.github.com/repos/roflmuffin/CounterStrikeSharp/releases/latest | jq -r '.assets[]|select(.name|startswith("counterstrikesharp-with-runtime-linux")).browser_download_url')
+          curl -fsSL -o css.zip "$u" && unzip -qo css.zip -d "$G"
+          for p in Prefire/OpenPrefirePrac Crossfire/EZGGCrossfire Bridge/EZGGBridge; do
+            dotnet publish "mods/$p.csproj" -c Release -o "$G/addons/counterstrikesharp/plugins/$(basename $p)" | tail -1
+          done
+          sed -i '/Game_LowViolence/a\\t\t\tGame\tcsgo/addons/metamod' "$G/gameinfo.gi"; grep -n -A2 LowViolence "$G/gameinfo.gi"
+          mkdir -p "$G/addons/counterstrikesharp/plugins/disabled" && mv "$G/addons/counterstrikesharp/plugins/OpenPrefirePrac" "$G/addons/counterstrikesharp/plugins/disabled/"
+      - name: Run it
+        run: |
+          cd "$HOME/cs2/game/bin/linuxsteamrt64" && chmod +x cs2
+          export LD_LIBRARY_PATH="$PWD:$LD_LIBRARY_PATH"
+          (sleep 45; echo "meta list"; echo "css_plugins list"; echo "bot_quota 2"; sleep 10; echo status; sleep 110; echo quit) | timeout 200 ./cs2 -dedicated -console -insecure -condebug -port 27015 -maxplayers_override 64 +sv_lan 1 +sv_hibernate_when_empty 0 +game_alias competitive +map de_mirage > "$HOME/out.txt" 2>&1 || true
+          grep -aiE "ezgg|crossfire|plugin|exception|error|bot_|bt_|kv3|unknown command|cheat|nav" "$HOME/out.txt" | grep -v "Loading addon" | head -150
+          echo ---- ; tail -40 "$HOME/out.txt"
+          cat "$HOME"/cs2/game/csgo/addons/counterstrikesharp/logs/log-all* | head -60
+          cp -r "$HOME/cs2/game/csgo/addons/counterstrikesharp/plugins/EZGGCrossfire/data" data || true
+      - name: What it found
+        if: always()
+        run: |
+          python3 - <<'P'
+          import json,glob
+          for f in glob.glob('data/*arenas*.json'):
+              a=json.load(open(f)); n=[len(x['Peeks']) for x in a]; d=[p['Distance'] for x in a for p in x['Peeks']]
+              print(f,len(a),'spots, peeks per spot',sorted(n)); 
+              if d:
+                  print('distance close/mid/long',sum(x<900 for x in d),sum(900<=x<1400 for x in d),sum(x>=1400 for x in d))
+              sw=[sum((p['Hide'][i]-p['Out'][i])**2 for i in range(3))**.5 for x in a for p in x['Peeks']]; print('swing length',min(sw,default=0),max(sw,default=0),sum(sw)/max(1,len(sw)))
+              for x in a[:12]: print(x['Hold'],[ [round(v) for v in p['Hide']]+[round(p['Distance'])] for p in x['Peeks']])
+          P
