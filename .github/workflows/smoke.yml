@@ -54,10 +54,8 @@ jobs:
             echo "--- console"; tail -40 /tmp/out.txt
             echo "--- ours"; grep -aiE "ezgg|smoke\]|exception|^ +at |cheat|unknown command|mp_bot_ai|kv3|behavior" /tmp/out.txt $(find "$G" -maxdepth 2 -name console.log) | cut -c1-300 | awk '!s[$0]++' | head -120
           }
-          mv "$G/addons" "$HOME/addons_off"; try "no mods" 35; mv "$HOME/addons_off" "$G/addons"
-          try "framework only" 35
-          cp -r out/EZGGBridge out/OpenPrefirePrac "$P/"; try "prefire" 45; cat "$P/EZGGBridge/state.json"
-          mkdir -p "$P/disabled"; mv "$P/OpenPrefirePrac" "$P/disabled/"; cp -r out/EZGGCrossfire "$P/"; try "crossfire" 170
+          cp -r out/EZGGBridge out/EZGGCrossfire "$P/"; try "crossfire" 170
+          cat "$P/EZGGCrossfire/data/smoke.txt"
           cat "$G"/addons/counterstrikesharp/logs/log-all* | grep -v "Admin" | tail -60; cat "$P/EZGGBridge/state.json"; cp -r "$P/EZGGCrossfire/data" data || true
       - name: What it found
         if: always()
