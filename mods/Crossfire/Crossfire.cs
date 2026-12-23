@@ -80,6 +80,10 @@ public partial class Crossfire : BasePlugin
         ApplyReaction();
 #if SMOKE
         AddTimer(4, () => { Server.ExecuteCommand("bot_join_team CT"); Server.ExecuteCommand("bot_quota 1"); });
+        AddTimer(12, Inventory);
+        AddTimer(40, Inventory);
+        AddTimer(60, () => { _settings.AtOnce = 2; _settings.Kills = 5; });
+        AddTimer(100, Inventory);
 #endif
     }
 
@@ -404,6 +408,9 @@ public partial class Crossfire : BasePlugin
 
     private void Cleared(CCSPlayerController player)
     {
+#if SMOKE
+        Note($"cleared, average {_score.AverageMs} ms");
+#endif
         var s = _score;
         var time = s.AverageMs is { } ms ? $"{ms} ms average to kill, " : "";
         Say(player, $"{ChatColors.Green}Cleared!{ChatColors.White} {time}{s.HeadshotPercent}% headshots, {s.Deaths} {(s.Deaths == 1 ? "death" : "deaths")}.");
