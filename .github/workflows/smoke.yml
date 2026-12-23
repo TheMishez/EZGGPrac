@@ -52,11 +52,10 @@ jobs:
           try() {
             echo "=================== $1"; rm -f "$X/data/smoke.txt"
             (cd "$LD_LIBRARY_PATH"; (sleep "$2"; echo quit) | timeout $(($2+40)) ./cs2 -dedicated -console -insecure -port 27015 -maxplayers_override 64 +sv_lan 1 +sv_hibernate_when_empty 0 +game_alias competitive +map $1 > /tmp/out.txt 2>&1)
-            cat "$X/data/smoke.txt"; grep -aiE "exception|behavior tree|kv3" /tmp/out.txt | head -20
+            cat "$X/data/smoke.txt"; grep -aoE "\[AI BT\][^.]*\." /tmp/out.txt | sort | uniq -c | head -20
           }
-          try de_mirage 200; try de_cache 110; try de_cbble 110
+          try de_mirage 200; try de_cbble 200
           grep -hE "EROR|xception" -A6 "$G"/addons/counterstrikesharp/logs/log-all* | head -60
-          for f in $(find "$X/data/routes" -name "*.txt" | sort); do echo "FILE ${f##*routes/}"; cat "$f"; done
           cp -r "$X/data" data
       - name: What it found
         if: always()
