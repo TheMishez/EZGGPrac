@@ -14,12 +14,12 @@ namespace EZGGBridge;
 public class Bridge : BasePlugin
 {
     public override string ModuleName => "EZGG Bridge";
-    public override string ModuleVersion => "0.2.0";
+    public override string ModuleVersion => "0.3.0";
 
     // Practice commands only. Must match ALLOWED in the launcher.
     private static readonly string[] Allowed =
     [
-        "css_freefrag", "css_loadnade", "css_savenade", "css_rethrow", "css_last",
+        "css_freefrag", "css_cross", "css_loadnade", "css_savenade", "css_rethrow", "css_last",
         "css_ff", "css_clear", "css_noflash", "css_bot", "css_nobots",
     ];
 

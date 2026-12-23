@@ -2,6 +2,7 @@
 
 mod lineups;
 mod mods;
+mod update;
 
 use mods::*;
 use serde::{Deserialize, Serialize};
@@ -38,6 +39,41 @@ struct Server {
     plugin: Option<&'static str>,
     /// Log sizes at start, so old sessions aren't mistaken for this one.
     log_start: HashMap<PathBuf, u64>,
+    idle: Idle,
+}
+
+/// Stops a server that was played on and then left. Waiting for the first join
+/// never counts, and "Keep running" holds until someone joins again.
+#[derive(Default)]
+struct Idle {
+    joined: bool,
+    empty_since: Option<Instant>,
+    keep: bool,
+}
+
+const IDLE: Duration = Duration::from_secs(5 * 60);
+
+impl Idle {
+    /// Time left before the server should stop, or None if it isn't counting down.
+    fn left(&mut self, someone: bool, now: Instant, limit: Duration) -> Option<Duration> {
+        if someone {
+            *self = Idle { joined: true, ..Default::default() };
+        }
+        if someone || !self.joined || self.keep {
+            return None;
+        }
+        let since = *self.empty_since.get_or_insert(now);
+        Some(limit.saturating_sub(now.duration_since(since)))
+    }
+}
+
+fn idle_limit() -> Duration {
+    // Lets a test build use a shorter wait
+    #[cfg(debug_assertions)]
+    if let Some(s) = std::env::var("EZGG_IDLE_SECS").ok().and_then(|s| s.parse().ok()) {
+        return Duration::from_secs(s);
+    }
+    IDLE
 }
 
 #[derive(Default)]
@@ -47,6 +83,9 @@ struct App {
     steamcmd: Mutex<Option<Child>>,
     installing: AtomicBool,
     cancel: AtomicBool,
+    update: Mutex<Option<update::Update>>,
+    /// The last stop was the automatic one
+    idled: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -146,7 +185,9 @@ fn steam_progress(line: &str) -> Option<(String, f64)> {
     Some((what.to_string(), rest.split_whitespace().next()?.parse().ok()?))
 }
 
-fn run_steamcmd(st: &App, l: &Layout, repair: bool, say: &dyn Fn(&str, Option<f64>)) -> Res<()> {
+type Say<'a> = dyn Fn(&str, Option<f64>) + Sync + 'a;
+
+fn run_steamcmd(st: &App, l: &Layout, repair: bool, say: &Say) -> Res<()> {
     let mut c = Command::new(l.steamcmd());
     c.current_dir(l.steamcmd_dir()).arg("+force_install_dir").arg(l.server());
     c.args(["+login", "anonymous", "+app_update", "730"]);
@@ -163,21 +204,52 @@ fn run_steamcmd(st: &App, l: &Layout, repair: bool, say: &dyn Fn(&str, Option<f6
     let mut out = child.stdout.take().ok_or("SteamCMD gave no output")?;
     *lock(&st.steamcmd) = Some(child);
     let (mut buf, mut line) = ([0u8; 4096], Vec::new());
-    while let Ok(n) = out.read(&mut buf) {
-        if n == 0 || st.cancel.load(SeqCst) {
-            break;
-        }
-        for &b in &buf[..n] {
-            if b == b'\n' || b == b'\r' {
-                if let Some((what, pct)) = steam_progress(&String::from_utf8_lossy(&line)) {
-                    say(&format!("CS2 server: {what}"), Some(pct));
+    // SteamCMD holds its own progress lines back when it isn't in a console, so
+    // report from what has landed on disk as well.
+    let running = AtomicBool::new(true);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while running.load(SeqCst) {
+                for _ in 0..12 {
+                    std::thread::sleep(Duration::from_millis(250));
+                    if !running.load(SeqCst) {
+                        return;
+                    }
                 }
-                line.clear();
-            } else {
-                line.push(b);
+                let acf = fs::read_to_string(l.manifest()).unwrap_or_default();
+                if manifest_complete(&acf) {
+                    say("CS2 server: checking files", None);
+                } else if let Some((done, total)) = steam_download(&acf).filter(|(d, _)| *d > 0) {
+                    let gb = |b: u64| b as f64 / 1e9;
+                    say(
+                        &format!("CS2 server: {:.1} of {:.1} GB downloaded", gb(done), gb(total)),
+                        Some(done as f64 / total as f64 * 100.0),
+                    );
+                } else {
+                    let size = folder_size(&l.server());
+                    if size > 50_000_000 {
+                        say(&format!("CS2 server: {:.1} GB on disk so far", size as f64 / 1e9), None);
+                    }
+                }
+            }
+        });
+        while let Ok(n) = out.read(&mut buf) {
+            if n == 0 || st.cancel.load(SeqCst) {
+                break;
+            }
+            for &b in &buf[..n] {
+                if b == b'\n' || b == b'\r' {
+                    if let Some((what, pct)) = steam_progress(&String::from_utf8_lossy(&line)) {
+                        say(&format!("CS2 server: {what}"), Some(pct));
+                    }
+                    line.clear();
+                } else {
+                    line.push(b);
+                }
             }
         }
-    }
+        running.store(false, SeqCst);
+    });
     if let Some(mut c) = lock(&st.steamcmd).take() {
         if st.cancel.load(SeqCst) {
             let _ = c.kill();
@@ -187,8 +259,9 @@ fn run_steamcmd(st: &App, l: &Layout, repair: bool, say: &dyn Fn(&str, Option<f6
     Ok(())
 }
 
-fn install_all(st: &App, l: &Layout, repair: bool, say: &dyn Fn(&str, Option<f64>)) -> Res<()> {
-    let stopped = || if st.cancel.load(SeqCst) { Err("Cancelled. Start again any time to pick up where it left off.".to_string()) } else { Ok(()) };
+fn install_all(st: &App, l: &Layout, repair: bool, say: &Say) -> Res<()> {
+    let stopped =
+        || if st.cancel.load(SeqCst) { Err("Cancelled. Start again any time to pick up where it left off.".to_string()) } else { Ok(()) };
     check_install_dir(&l.root)?;
     fs::create_dir_all(l.server()).map_err(err("Could not create the install folder"))?;
 
@@ -301,6 +374,7 @@ fn start(app: AppHandle, st: State<App>, options: Options) -> Res<()> {
     }
     install_bundle(&l, false)?;
     prepare(&l, &options)?;
+    st.idled.store(false, SeqCst);
     {
         let mut s = lock(&st.settings);
         s.options = options.clone();
@@ -314,14 +388,8 @@ fn start(app: AppHandle, st: State<App>, options: Options) -> Res<()> {
         .args(server_args(&options, port))
         .spawn()
         .map_err(err("Could not start the CS2 server"))?;
-    *lock(&st.server) = Some(Server {
-        child,
-        port,
-        started: Instant::now(),
-        ready: false,
-        plugin: options.plugin(),
-        log_start,
-    });
+    *lock(&st.server) =
+        Some(Server { child, port, started: Instant::now(), ready: false, plugin: options.plugin(), log_start, idle: Idle::default() });
     Ok(())
 }
 
@@ -349,6 +417,7 @@ fn plugin_loaded(l: &Layout, s: &Server) -> bool {
     // The name each mod reports in the log
     let want = match s.plugin {
         Some("OpenPrefirePrac") => "EZGG Prefire",
+        Some("EZGGCrossfire") => "EZGG Crossfire",
         Some(p) => p,
         None => return true,
     };
@@ -373,13 +442,17 @@ struct Status {
     connect: String,
     mods_missing: bool,
     live: Option<Live>,
+    /// Seconds until the empty server stops by itself
+    stops_in: Option<u64>,
+    /// It already did
+    idled: bool,
 }
 
 #[tauri::command(async)]
 fn status(st: State<App>) -> Status {
     let l = st.layout();
     let mut guard = lock(&st.server);
-    let Some(s) = guard.as_mut() else { return Status { state: "stopped", ..Default::default() } };
+    let Some(s) = guard.as_mut() else { return Status { state: "stopped", idled: st.idled.load(SeqCst), ..Default::default() } };
     if let Ok(Some(_)) = s.child.try_wait() {
         // Someone closed the server window, or it fell over while loading.
         let state = if s.ready { "stopped" } else { "crashed" };
@@ -395,8 +468,56 @@ fn status(st: State<App>) -> Status {
         state: if s.ready { "ready" } else { "starting" },
         connect: format!("connect 127.0.0.1:{}", s.port),
         mods_missing: s.ready && up > Duration::from_secs(40) && (live.is_none() || !plugin_loaded(&l, s)),
+        stops_in: s.idle.left(live.as_ref().is_some_and(|x| x.player.is_some()), Instant::now(), idle_limit()).map(|d| d.as_secs()),
         live,
+        idled: false,
     }
+}
+
+/// Runs in the background, so it works while the window is minimised.
+fn watch_idle(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(1));
+        let st = app.state::<App>();
+        let l = st.layout();
+        let mut guard = lock(&st.server);
+        let Some(s) = guard.as_mut() else { continue };
+        let Some(live) = live(&l) else { continue };
+        if s.idle.left(live.player.is_some(), Instant::now(), idle_limit()) == Some(Duration::ZERO) {
+            let _ = s.child.kill();
+            let _ = s.child.wait();
+            *guard = None;
+            st.idled.store(true, SeqCst);
+        }
+    });
+}
+
+#[tauri::command(async)]
+fn keep_running(st: State<App>) {
+    if let Some(s) = lock(&st.server).as_mut() {
+        s.idle.keep = true;
+    }
+}
+
+#[tauri::command(async)]
+fn check_update(st: State<App>) -> Res<Option<update::Update>> {
+    let u = update::check()?;
+    lock(&st.update).clone_from(&u);
+    Ok(u)
+}
+
+/// Installs the version found by check_update, then restarts into it.
+#[tauri::command(async)]
+fn apply_update(app: AppHandle, st: State<App>) -> Res<()> {
+    st.busy()?;
+    let u = lock(&st.update).clone().ok_or("There is no new version to install.")?;
+    let exe = update::install(&u, |p| {
+        let _ = app.emit("update", p);
+        true
+    })?;
+    std::process::Command::new(exe).spawn().map_err(err("The new version is in place. Open EZGG Prac again to use it"))?;
+    app.exit(0);
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -469,11 +590,30 @@ fn main() {
             if let Some(s) = settings_path(h).ok().and_then(|p| fs::read_to_string(p).ok()).and_then(|s| serde_json::from_str(&s).ok()) {
                 *lock(&h.state::<App>().settings) = s;
             }
+            update::clean_up();
+            watch_idle(h.clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            info, pick_folder, install, cancel_install, start, stop, status, join, open_folder,
-            send_command, save_options, lineup_list, lineup_delete, lineup_import, lineup_save, open_site
+            info,
+            pick_folder,
+            install,
+            cancel_install,
+            start,
+            stop,
+            status,
+            join,
+            open_folder,
+            send_command,
+            save_options,
+            lineup_list,
+            lineup_delete,
+            lineup_import,
+            lineup_save,
+            open_site,
+            keep_running,
+            check_update,
+            apply_update
         ])
         .build(tauri::generate_context!())
         .expect("could not start EZGG Prac")
@@ -508,6 +648,23 @@ mod tests {
         assert!(answers(port));
         t.join().unwrap();
         assert!(!answers(port));
+    }
+
+    #[test]
+    fn idle_only_counts_after_someone_left() {
+        let (mut i, t, five) = (Idle::default(), Instant::now(), IDLE);
+        let at = |s| t + Duration::from_secs(s);
+        assert_eq!(i.left(false, at(0), five), None, "nobody has joined yet");
+        assert_eq!(i.left(true, at(1000), five), None);
+        assert_eq!(i.left(false, at(1001), five), Some(five));
+        assert_eq!(i.left(false, at(1061), five), Some(Duration::from_secs(240)));
+        assert_eq!(i.left(true, at(1100), five), None, "came back");
+        assert_eq!(i.left(false, at(1200), five), Some(five), "starts over");
+        assert_eq!(i.left(false, at(1500), five), Some(Duration::ZERO));
+        i.keep = true;
+        assert_eq!(i.left(false, at(9999), five), None);
+        i.left(true, at(10000), five);
+        assert_eq!(i.left(false, at(10001), five), Some(five), "keep running ends when someone joins");
     }
 
     #[test]

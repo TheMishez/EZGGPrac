@@ -5,6 +5,8 @@ if (Test-Path dist) { Remove-Item dist -Recurse -Force }
 $plugins = 'dist/stage/addons/counterstrikesharp/plugins'
 dotnet publish Prefire/OpenPrefirePrac.csproj -c Release -o "$plugins/OpenPrefirePrac"
 if ($LASTEXITCODE) { exit 1 }
+dotnet publish Crossfire/EZGGCrossfire.csproj -c Release -o "$plugins/EZGGCrossfire"
+if ($LASTEXITCODE) { exit 1 }
 dotnet publish Bridge/EZGGBridge.csproj -c Release -o "$plugins/EZGGBridge"
 if ($LASTEXITCODE) { exit 1 }
 # SQLite ships for every platform; the server only needs Windows x64.

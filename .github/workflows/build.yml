@@ -24,6 +24,8 @@ jobs:
           key: cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
       - name: Test the prefire mod
         run: dotnet test mods/Prefire/tests/OpenPrefirePrac.Tests
+      - name: Test the crossfire mod
+        run: dotnet test mods/Crossfire.Tests
       - name: Build the mods
         run: ./mods/build.ps1
       - name: Test the launcher
@@ -33,12 +35,33 @@ jobs:
         run: cargo build --release --locked --features custom-protocol
         working-directory: src-tauri
       - name: Name the exe
-        run: Copy-Item src-tauri/target/release/ezgg-prac.exe "EZGG Prac.exe"
+        run: Copy-Item src-tauri/target/release/ezgg-prac.exe EZGG-Prac.exe
       - uses: actions/upload-artifact@v4
         with:
           name: EZGG-Prac
-          path: EZGG Prac.exe
+          path: EZGG-Prac.exe
       # Last, so a mod site being down never blocks the build
       - name: Install the real mods
         run: cargo test --locked -- --ignored --nocapture
         working-directory: src-tauri
+
+  # The app's updater reads the Releases page. A new version number in
+  # src-tauri/Cargo.toml on main is what publishes one.
+  release:
+    needs: windows
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: EZGG-Prac
+      - name: Publish if this version is new
+        run: |
+          v="v$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)"
+          if gh release view "$v" >/dev/null 2>&1; then echo "$v is already out"; exit 0; fi
+          gh release create "$v" EZGG-Prac.exe --target "$GITHUB_SHA" --title "EZGG Prac $v" --notes-file RELEASE.md

@@ -118,7 +118,11 @@ pub fn clean_name(s: &str) -> Res<String> {
         .filter(|c| c.is_alphanumeric() || "-_.+()".contains(*c))
         .take(48)
         .collect::<String>();
-    if n.is_empty() { Err("Give the lineup a name first.".into()) } else { Ok(n) }
+    if n.is_empty() {
+        Err("Give the lineup a name first.".into())
+    } else {
+        Ok(n)
+    }
 }
 
 /// MatchZy keys lineups by name alone, so reusing a name on another map would
@@ -132,7 +136,11 @@ pub fn free_name(l: &Layout, name: &str, map: &str) -> Res<String> {
         Some(x) if x.map == map => Err(format!("You already have \"{name}\" on this map.")),
         Some(_) => {
             let n = format!("{name}-{}", map.trim_start_matches("de_"));
-            if taken(&n).is_some() { Err(format!("You already have \"{n}\".")) } else { Ok(n) }
+            if taken(&n).is_some() {
+                Err(format!("You already have \"{n}\"."))
+            } else {
+                Ok(n)
+            }
         }
     }
 }
@@ -174,11 +182,14 @@ pub fn import(l: &Layout, spot: &str, name: &str, kind: &str, map: &str) -> Res<
     let mut all = read(l)?;
     let shared = all.entry(OWNER).or_insert_with(|| json!({}));
     let shared = shared.as_object_mut().ok_or("Your lineups file is damaged")?;
-    shared.insert(key.clone(), json!({
-        "LineupPos": format!("{} {} {}", p[0], p[1], p[2]),
-        "LineupAng": format!("{} {} {}", p[3], p[4], p[5]),
-        "Desc": "", "Map": map, "Type": kind
-    }));
+    shared.insert(
+        key.clone(),
+        json!({
+            "LineupPos": format!("{} {} {}", p[0], p[1], p[2]),
+            "LineupAng": format!("{} {} {}", p[3], p[4], p[5]),
+            "Desc": "", "Map": map, "Type": kind
+        }),
+    );
     write(l, &all)?;
     Ok(key)
 }
