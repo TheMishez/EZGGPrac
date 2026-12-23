@@ -5,7 +5,7 @@
     "mainmenu.exit": "退出预瞄训练",
     "mainmenu.difficulty": "当前难度： {0}。",
     "mainmenu.mode": "当前训练模式： {0}",
-    "mainmenu.help": "用法: !freefrag [PURPLE][快捷命令] [选项][NORMAL]\u2029没有指定快捷命令时，该指令会打开预瞄插件主菜单。\u2029支持的快捷指令：\u2029[PURPLE]prac[NORMAL] [1-{0}]: 开始选定编号的训练。\u2029[PURPLE]map[NORMAL] [地图名]: 更换到指定的地图。\u2029[PURPLE]df[NORMAL] [1-6]: 设置难度\u2029[PURPLE]mode[NORMAL] [rand/full]: 设置训练模式。\u2029[PURPLE]bw[NORMAL] [rand/ump/ak/sct/awp/pistol/eco/force]: 设置 bot 所使用的武器。\u2029[PURPLE]gun[NORMAL] [ak/m4/m4a1s/awp/deagle/usp/glock/none]: Set your weapon.\u2029[PURPLE]jitter[NORMAL] [0-64]: Set bot spawn offset.\u2029[PURPLE]repeat[NORMAL] [n/inf/off]: Repeat the current route.\u2029[PURPLE]autoskip[NORMAL] [n/off]: Skip route after deaths.\u2029[PURPLE]hs[NORMAL] [on/off]: Headshot-only damage.\u2029[PURPLE]xray[NORMAL] [on/off]: Outline bots through walls.\u2029[PURPLE]lang[NORMAL] [en/pt/zh]: 修改语言设定。en for English, pt para português, 中文选择 zh。\u2029[PURPLE]top[NORMAL] [1-{0}]: Show the top 5 runs for a route.\u2029[PURPLE]stats[NORMAL]: Show your best times on this map.\u2029[PURPLE]binds[NORMAL]: Show the console line that binds arrow keys, Enter and Backspace to the menu.\u2029[PURPLE]exit[NORMAL]: 强制退出当前训练。",
+    "mainmenu.help": "用法: !freefrag [PURPLE][快捷命令] [选项][NORMAL] 没有指定快捷命令时，该指令会打开预瞄插件主菜单。 支持的快捷指令： [PURPLE]prac[NORMAL] [1-{0}]: 开始选定编号的训练。 [PURPLE]map[NORMAL] [地图名]: 更换到指定的地图。 [PURPLE]df[NORMAL] [1-6]: 设置难度 [PURPLE]mode[NORMAL] [rand/full]: 设置训练模式。 [PURPLE]bw[NORMAL] [rand/ump/ak/sct/awp/pistol/eco/force]: 设置 bot 所使用的武器。 [PURPLE]gun[NORMAL] [ak/m4/m4a1s/awp/deagle/usp/glock/none]: Set your weapon. [PURPLE]jitter[NORMAL] [0-64]: Set bot spawn offset. [PURPLE]repeat[NORMAL] [n/inf/off]: Repeat the current route. [PURPLE]autoskip[NORMAL] [n/off]: Skip route after deaths. [PURPLE]hs[NORMAL] [on/off]: Headshot-only damage. [PURPLE]xray[NORMAL] [on/off]: Outline bots through walls. [PURPLE]lang[NORMAL] [en/pt/zh]: 修改语言设定。en for English, pt para português, 中文选择 zh。 [PURPLE]top[NORMAL] [1-{0}]: Show the top 5 runs for a route. [PURPLE]stats[NORMAL]: Show your best times on this map. [PURPLE]binds[NORMAL]: Show the console line that binds arrow keys, Enter and Backspace to the menu. [PURPLE]exit[NORMAL]: 强制退出当前训练。",
     "mainmenu.shortcut_prompt": "输入[PURPLE]!freefrag help[NORMAL]可查询快捷指令的使用方法。",
     "menu.footer": "Arrows: move   Enter: select   Backspace: back / close",
     "menu.binds": "bind uparrow css_freefrag_up; bind downarrow css_freefrag_down; bind enter css_freefrag_select; bind backspace css_freefrag_back",
@@ -18,7 +18,7 @@
     "mapmenu.not_available": "目前还没有所选地图的预瞄路线。",
     "practicemenu.title": "请选择训练路线",
     "practice.incompatible": "其他玩家（或您）正在进行与您所选训练冲突的训练，请退出当前训练再试，或等待其他玩家完成训练。",
-    "practice.choose" : "正在开始训练 ({0})。",
+    "practice.choose": "正在开始训练 ({0})。",
     "practice.begin": "训练愉快！",
     "practice.exit": "预瞄训练模式已退出。",
     "practice.finish": "恭喜！您完成了训练！",
@@ -58,7 +58,7 @@
     "xray.help": "Usage: !freefrag xray [PURPLE][on/off][NORMAL]",
     "autoskip.help": "Usage: !freefrag autoskip [PURPLE][n/off][NORMAL]",
     "practice.autoskip": "{0} deaths on this route. Skipping to {1}.",
-    "modemenu.title": "请选择模式\u2029随机模式中，仅生成一定比例的目标。",
+    "modemenu.title": "请选择模式 随机模式中，仅生成一定比例的目标。",
     "modemenu.0": "随机模式",
     "modemenu.1": "完整模式",
     "modemenu.set": "训练模式已被设置为：{0}",
@@ -135,5 +135,23 @@
     "gunmenu.none": "No primary (pistol only)",
     "jittermenu.title": "Bot spawn offset (units)",
     "repeatmenu.title": "Repeat route",
-    "autoskipmenu.title": "Auto-skip after deaths"
+    "autoskipmenu.title": "Auto-skip after deaths",
+    "map.de_cache.a_long": "A site from Long A",
+    "map.de_cache.a_main": "A site from A Main",
+    "map.de_cache.mid_to_a": "A site from Mid",
+    "map.de_cache.t_to_a": "A site from T spawn",
+    "map.de_cache.a_retake": "Retake A from B Heaven",
+    "map.de_cache.b_main": "B site from T side",
+    "map.de_cache.garage_to_b": "B site from Garage",
+    "map.de_cache.mid_to_b": "B site from Mid",
+    "map.de_cache.z_to_b": "B site from Z",
+    "map.de_cache.b_retake": "Retake B from Truck",
+    "map.de_cbble.a_long": "A site from Long A",
+    "map.de_cbble.mid_to_a": "A site from the mid connector",
+    "map.de_cbble.drop_to_a": "A site from Drop",
+    "map.de_cbble.connector_to_a": "A site from Connector",
+    "map.de_cbble.t_to_a": "A site from T spawn",
+    "map.de_cbble.a_to_b": "B site from the balcony door",
+    "map.de_cbble.b_main": "B site from B Main",
+    "map.de_cbble.t_to_b": "B site from T spawn"
 }
