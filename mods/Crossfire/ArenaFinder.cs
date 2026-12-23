@@ -158,6 +158,30 @@ public static class ArenaFinder
     }
 
     /// <summary>
+    /// Walks outwards from the starting points and collects the floor it can reach, one point per grid cell
+    /// and storey. Yields after every cell so it can be spread over many ticks.
+    /// </summary>
+    public static IEnumerable<bool> Explore(IWorld w, IEnumerable<Vector3> starts, List<Vector3> floor, float gap = 56, int limit = 14000)
+    {
+        var seen = new HashSet<(int, int, int)>();
+        var open = new Queue<Vector3>();
+        bool Fresh(Vector3 p) => seen.Add(((int)MathF.Round(p.X / gap), (int)MathF.Round(p.Y / gap), (int)MathF.Round(p.Z / 72)));
+        foreach (var s in starts)
+            if (w.Floor(s) is { } z && Fresh(s with { Z = z })) open.Enqueue(s with { Z = z });
+
+        while (floor.Count < limit && open.TryDequeue(out var p))
+        {
+            floor.Add(p);
+            foreach (var dir in new[] { Vector3.UnitX, -Vector3.UnitX, Vector3.UnitY, -Vector3.UnitY })
+            {
+                // Two short steps, so stairs and ramps are followed
+                if (Step(w, p, dir, gap / 2) is { } half && Step(w, half, dir, gap / 2) is { } next && Fresh(next)) open.Enqueue(next);
+            }
+            yield return true;
+        }
+    }
+
+    /// <summary>
     /// For maps without known holding spots: stand somewhere with something behind you and a long view ahead.
     /// </summary>
     public static Seed? Invent(IWorld w, Vector3 p, Random rnd)
