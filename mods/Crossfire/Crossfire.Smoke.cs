@@ -61,7 +61,7 @@ public partial class Crossfire
         _watch.Remove(f.Slot);
         var before = Math.Max(1, w.Ticks - w.After);
         if (_reports++ < 200)
-            Note($"[{_phase}] yaw off before {w.YawSum / before:0} (max {w.YawMax:0}) after {w.AfterSum / Math.Max(1, w.After):0}, in air {w.Air}/{w.Ticks} rises {w.Rises}, shots {w.Shots} first {(w.FirstShot is { } s ? $"{s * 1000:0} ms" : "-")}, line error {w.Worst:0}, distance {f.Peek!.Distance:0}");
+            Note($"[{_phase}] facing off by {w.YawSum / before:0} (max {w.YawMax:0}) after {w.AfterSum / Math.Max(1, w.After):0}, in air {w.Air}/{w.Ticks} rises {w.Rises}, shots {w.Shots} first {(w.FirstShot is { } s ? $"{s * 1000:0} ms" : "-")}, line error {w.Worst:0}, distance {f.Peek!.Distance:0}");
     }
 
     [GameEventHandler]

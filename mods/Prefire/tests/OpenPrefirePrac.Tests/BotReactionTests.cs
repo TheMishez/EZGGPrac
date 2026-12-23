@@ -13,15 +13,31 @@ public class BotReactionTests
         Assert.Equal(BotReaction.Slowest, BotReaction.Ease(1000));
     }
 
+    private static string Shipped([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        File.ReadAllText(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "resources", "bt", "bt_hard_config.kv3"));
+
     [Fact]
-    public void RewritesOnlyTheTwoKeys()
+    public void ScalesTheShippedConfig()
     {
-        const string kv = "a = 1\n\taim_target_acquisition_lerp_time = 0.00005\n\taim_target_acquisition_lerp_time_deviation = 0.00\n\treaction_time = 0.05\n";
-        var slow = BotReaction.Rewrite(kv, 300);
-        Assert.Contains("\treaction_time = 0.3\n", slow);
-        Assert.Contains("lerp_time = 0.12\n", slow);
-        Assert.Contains("lerp_time_deviation = 0.00\n", slow);
-        Assert.Equal(kv, BotReaction.Rewrite(slow, 50));
+        var easy = BotReaction.Rewrite(Shipped(), 500);
+        Assert.Contains("reaction_time = 0.5\n", easy);
+        Assert.Contains("aim_target_acquisition_lerp_time = 0.5\n", easy);
+        Assert.Contains("aim_target_acquisition_lerp_time_deviation = 0.1\n", easy);
+        Assert.Contains("aim_ready_angle_tolerance = 4\n", easy);
+        var nightmare = BotReaction.Rewrite(easy, 50);
+        Assert.Contains("reaction_time = 0.05\n", nightmare);
+        Assert.Contains("aim_target_acquisition_lerp_time = 0.00005\n", nightmare);
+        Assert.Equal(easy, BotReaction.Rewrite(nightmare, 500));
+    }
+
+    /// <summary>The game drops the whole file, silently, when this table has the wrong size.</summary>
+    [Fact]
+    public void AttackTableHasThirteenRowsOfFive()
+    {
+        var table = Shipped().Split("attack =")[1];
+        var rows = System.Text.RegularExpressions.Regex.Matches(table, @"\[([^\[\]]*)\]");
+        Assert.Equal(13, rows.Count);
+        Assert.All(rows, r => Assert.Equal(5, r.Groups[1].Value.Split(',').Length));
     }
 
     [Theory]

@@ -5,7 +5,7 @@
     "mainmenu.exit": "Exit prefire mode.",
     "mainmenu.difficulty": "Current difficulty: {0}.",
     "mainmenu.mode": "Current practice mode: {0}.",
-    "mainmenu.help": "Usage: !freefrag [PURPLE][Shortcut] [option][NORMAL]\u2029With no shortcuts, this command brings up the main menu.\u2029\u2029Available shortcuts:\u2029[PURPLE]prac[NORMAL] [1-{0}]: Start practicing on a selected route.\u2029[PURPLE]map[NORMAL] [map name]: Switch to another map.\u2029[PURPLE]df[NORMAL] [1-6]: Set the difficulty.\u2029[PURPLE]mode[NORMAL] [rand/full]: Set training mode.\u2029[PURPLE]bw[NORMAL] [rand/ump/ak/sct/awp/pistol/eco/force]: Set weapons for bots.\u2029[PURPLE]gun[NORMAL] [ak/m4/m4a1s/awp/deagle/usp/glock/none]: Set your weapon.\u2029[PURPLE]jitter[NORMAL] [0-64]: Set bot spawn offset.\u2029[PURPLE]repeat[NORMAL] [n/inf/off]: Repeat the current route.\u2029[PURPLE]autoskip[NORMAL] [n/off]: Skip route after deaths.\u2029[PURPLE]hs[NORMAL] [on/off]: Headshot-only damage.\u2029[PURPLE]xray[NORMAL] [on/off]: Outline bots through walls.\u2029[PURPLE]lang[NORMAL] [en/pt/zh]: Set language. en for English, pt para português, 中文选择 zh。\u2029[PURPLE]record[NORMAL] [save/clear]: Record your path as the guiding line for the current route.\u2029[PURPLE]top[NORMAL] [1-{0}]: Show the top 5 runs for a route.\u2029[PURPLE]stats[NORMAL]: Show your best times on this map.\u2029[PURPLE]binds[NORMAL]: Show the console line that binds arrow keys, Enter and Backspace to the menu.\u2029[PURPLE]exit[NORMAL]: Stop practicing.",
+    "mainmenu.help": "Usage: !freefrag [PURPLE][Shortcut] [option][NORMAL] With no shortcuts, this command brings up the main menu.  Available shortcuts: [PURPLE]prac[NORMAL] [1-{0}]: Start practicing on a selected route. [PURPLE]map[NORMAL] [map name]: Switch to another map. [PURPLE]df[NORMAL] [1-6]: Set the difficulty. [PURPLE]mode[NORMAL] [rand/full]: Set training mode. [PURPLE]bw[NORMAL] [rand/ump/ak/sct/awp/pistol/eco/force]: Set weapons for bots. [PURPLE]gun[NORMAL] [ak/m4/m4a1s/awp/deagle/usp/glock/none]: Set your weapon. [PURPLE]jitter[NORMAL] [0-64]: Set bot spawn offset. [PURPLE]repeat[NORMAL] [n/inf/off]: Repeat the current route. [PURPLE]autoskip[NORMAL] [n/off]: Skip route after deaths. [PURPLE]hs[NORMAL] [on/off]: Headshot-only damage. [PURPLE]xray[NORMAL] [on/off]: Outline bots through walls. [PURPLE]lang[NORMAL] [en/pt/zh]: Set language. en for English, pt para português, 中文选择 zh。 [PURPLE]record[NORMAL] [save/clear]: Record your path as the guiding line for the current route. [PURPLE]top[NORMAL] [1-{0}]: Show the top 5 runs for a route. [PURPLE]stats[NORMAL]: Show your best times on this map. [PURPLE]binds[NORMAL]: Show the console line that binds arrow keys, Enter and Backspace to the menu. [PURPLE]exit[NORMAL]: Stop practicing.",
     "mainmenu.shortcut_prompt": "Type [PURPLE]!freefrag help[NORMAL] for usage of shortcut commands.",
     "menu.footer": "Arrows: move   Enter: select   Backspace: back / close",
     "menu.binds": "bind uparrow css_freefrag_up; bind downarrow css_freefrag_down; bind enter css_freefrag_select; bind backspace css_freefrag_back",
@@ -18,7 +18,7 @@
     "mapmenu.not_available": "Sorry, we don't have any practice routes for the chosen map.",
     "practicemenu.title": "Choose prefire route",
     "practice.incompatible": "Others are playing incompatible routes that might share some bots with your selected route. Please choose another practice.",
-    "practice.choose" : "Starting prefire route ({0}).",
+    "practice.choose": "Starting prefire route ({0}).",
     "practice.begin": "Happy training!",
     "practice.exit": "Prefire mode exited.",
     "practice.finish": "Congratulations! You have finished your prefire practice!",
@@ -66,7 +66,7 @@
     "xray.help": "Usage: !freefrag xray [PURPLE][on/off][NORMAL]",
     "autoskip.help": "Usage: !freefrag autoskip [PURPLE][n/off][NORMAL]",
     "practice.autoskip": "{0} deaths on this route. Skipping to {1}.",
-    "modemenu.title": "Choose a training mode\u2029In Random mode, only part of the bots will be spawned.",
+    "modemenu.title": "Choose a training mode In Random mode, only part of the bots will be spawned.",
     "modemenu.0": "Random mode",
     "modemenu.1": "Full mode",
     "modemenu.set": "Training mode has been set to: {0}",
@@ -83,7 +83,7 @@
     "map.de_ancient.mid_to_a": "Attack A site from donut",
     "map.de_ancient.a_main": "Attack A site from A main",
     "map.de_ancient.a_retake": "Retake A site from CT",
-    "map.de_mirage.a_ramp": "Attach A site from A ramp (to CT spawn)",
+    "map.de_mirage.a_ramp": "Attack A site from A ramp (to CT spawn)",
     "map.de_mirage.b_apts": "Attack B site from B apartments",
     "map.de_mirage.a_palace": "Attack A site from A palace (to jungle)",
     "map.de_mirage.mid_to_b": "Attack B site from mid",
@@ -143,5 +143,23 @@
     "gunmenu.none": "No primary (pistol only)",
     "jittermenu.title": "Bot spawn offset (units)",
     "repeatmenu.title": "Repeat route",
-    "autoskipmenu.title": "Auto-skip after deaths"
+    "autoskipmenu.title": "Auto-skip after deaths",
+    "map.de_cache.a_long": "A site from Long A",
+    "map.de_cache.a_main": "A site from A Main",
+    "map.de_cache.mid_to_a": "A site from Mid",
+    "map.de_cache.t_to_a": "A site from T spawn",
+    "map.de_cache.a_retake": "Retake A from B Heaven",
+    "map.de_cache.b_main": "B site from T side",
+    "map.de_cache.garage_to_b": "B site from Garage",
+    "map.de_cache.mid_to_b": "B site from Mid",
+    "map.de_cache.z_to_b": "B site from Z",
+    "map.de_cache.b_retake": "Retake B from Truck",
+    "map.de_cbble.a_long": "A site from Long A",
+    "map.de_cbble.mid_to_a": "A site from the mid connector",
+    "map.de_cbble.drop_to_a": "A site from Drop",
+    "map.de_cbble.connector_to_a": "A site from Connector",
+    "map.de_cbble.t_to_a": "A site from T spawn",
+    "map.de_cbble.a_to_b": "B site from the balcony door",
+    "map.de_cbble.b_main": "B site from B Main",
+    "map.de_cbble.t_to_b": "B site from T spawn"
 }
