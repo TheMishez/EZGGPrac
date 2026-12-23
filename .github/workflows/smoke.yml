@@ -19,6 +19,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0'
+      - name: Build the mods first
+        run: |
+          for p in Prefire/OpenPrefirePrac Bridge/EZGGBridge; do dotnet publish "mods/$p.csproj" -c Release -o "out/$(basename $p)"; done
+          dotnet publish mods/Crossfire/EZGGCrossfire.csproj -c Release -p:DefineConstants=SMOKE -o out/EZGGCrossfire
       - name: Download CS2 with one map
         run: |
           curl -fsSL --retry 3 -o dd.zip https://github.com/SteamRE/DepotDownloader/releases/download/DepotDownloader_3.4.0/DepotDownloader-linux-x64.zip
@@ -36,20 +40,23 @@ jobs:
           curl -fsSL "$(curl -fsSL 'https://www.metamodsource.net/downloads.php?branch=dev' | grep -oE 'https://[^"'"'"']*mmsource-[^"'"'"']*-linux.tar.gz' | head -1)" | tar xz -C "$G"
           u=$(curl -fsSL -H "Authorization: Bearer ${{ github.token }}" https://api.github.com/repos/roflmuffin/CounterStrikeSharp/releases/latest | jq -r '.assets[]|select(.name|startswith("counterstrikesharp-with-runtime-linux")).browser_download_url')
           curl -fsSL -o css.zip "$u" && unzip -qo css.zip -d "$G"
-          for p in Prefire/OpenPrefirePrac Crossfire/EZGGCrossfire Bridge/EZGGBridge; do
-            dotnet publish "mods/$p.csproj" -c Release -o "$G/addons/counterstrikesharp/plugins/$(basename $p)" | tail -1
-          done
           sed -i '/Game_LowViolence/a\\t\t\tGame\tcsgo/addons/metamod' "$G/gameinfo.gi"; grep -n -A2 LowViolence "$G/gameinfo.gi"
-          mkdir -p "$G/addons/counterstrikesharp/plugins/disabled" && mv "$G/addons/counterstrikesharp/plugins/OpenPrefirePrac" "$G/addons/counterstrikesharp/plugins/disabled/"
-      - name: Run it
+      - name: Run it three ways
         run: |
-          cd "$HOME/cs2/game/bin/linuxsteamrt64" && chmod +x cs2
-          export LD_LIBRARY_PATH="$PWD:$LD_LIBRARY_PATH"
-          (sleep 45; echo "meta list"; echo "css_plugins list"; echo "bot_quota 2"; sleep 10; echo status; sleep 110; echo quit) | timeout 200 ./cs2 -dedicated -console -insecure -condebug -port 27015 -maxplayers_override 64 +sv_lan 1 +sv_hibernate_when_empty 0 +game_alias competitive +map de_mirage > "$HOME/out.txt" 2>&1 || true
-          grep -aiE "ezgg|crossfire|plugin|exception|error|bot_|bt_|kv3|unknown command|cheat|nav" "$HOME/out.txt" | grep -v "Loading addon" | head -150
-          echo ---- ; tail -40 "$HOME/out.txt"
-          cat "$HOME"/cs2/game/csgo/addons/counterstrikesharp/logs/log-all* | head -60
-          cp -r "$HOME/cs2/game/csgo/addons/counterstrikesharp/plugins/EZGGCrossfire/data" data || true
+          G="$HOME/cs2/game/csgo"; P="$G/addons/counterstrikesharp/plugins"
+          export LD_LIBRARY_PATH="$HOME/cs2/game/bin/linuxsteamrt64"
+          chmod +x "$LD_LIBRARY_PATH/cs2"
+          try() {
+            echo "=================== $1"
+            rm -f "$G/console.log"
+            (cd "$LD_LIBRARY_PATH"; (sleep "$2"; echo status; sleep 2; echo quit) | timeout $(($2+40)) ./cs2 -dedicated -console -insecure -condebug -port 27015 -maxplayers_override 64 +sv_lan 1 +sv_hibernate_when_empty 0 +game_alias competitive +map de_mirage > /tmp/out.txt 2>&1; echo "exit $?")
+            echo "--- console"; tail -30 "$G/console.log"
+            echo "--- ours"; grep -aiE "ezgg|smoke\]|exception|^ +at |cheat|unknown command|mp_bot_ai|kv3|behavior" "$G/console.log" /tmp/out.txt | cut -c1-300 | awk '!s[$0]++' | head -120
+          }
+          mv "$G/addons" "$HOME/addons_off"; try "no mods" 35; mv "$HOME/addons_off" "$G/addons"
+          try "framework only" 35
+          cp -r out/EZGGBridge out/EZGGCrossfire "$P/"; try "crossfire" 170
+          cat "$P/EZGGBridge/state.json"; cp -r "$P/EZGGCrossfire/data" data || true
       - name: What it found
         if: always()
         run: |
