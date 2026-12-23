@@ -21,6 +21,9 @@ const MODES = {
   dm: ['Bot deathmatch', 'Warm up with constant fights'],
 };
 
+// Being tested on a real server; shown once it passes.
+const HIDDEN = ['crossfire'];
+
 const LEVELS = [
   ['easy', 'Easy', 500, 'Bots take half a second to react'],
   ['normal', 'Normal', 300, 'Bots react about like a decent player'],
@@ -261,7 +264,7 @@ function draw() {
   if (installing || !installed) return;
 
   if (!maps().some((m) => m.id === opts.map)) { opts.map = maps()[0]?.id || ''; opts.route = ''; }
-  $('modes').replaceChildren(...Object.entries(MODES).map(([id, [name, about]]) =>
+  $('modes').replaceChildren(...Object.entries(MODES).filter(([id]) => !HIDDEN.includes(id)).map(([id, [name, about]]) =>
     el('button', { role: 'radio', 'aria-checked': String(id === opts.mode), onclick: () => { opts.mode = id; save(); draw(); $('panel').scrollTop = 0; } }, el('strong', {}, name), el('span', {}, about))));
   $('panel').replaceChildren(...{ prefire, crossfire, nades, dm }[opts.mode]().filter(Boolean));
   drawFoot();
@@ -353,6 +356,7 @@ async function stop() { autoJoin = false; await invoke('stop'); status = { state
 async function refresh() {
   info = await invoke('info');
   opts ||= info.settings.options;
+  if (HIDDEN.includes(opts.mode)) opts.mode = 'prefire';
   if (info.installed) await loadLineups().catch((e) => note(String(e)));
   draw();
 }
